@@ -7,13 +7,13 @@ using LibVLCSharp.Shared;
 
 namespace IPCams {
 
-    public partial class Janela: LibVLCSharp.WinForms.VideoView {
+    public partial class Janela : LibVLCSharp.WinForms.VideoView {
         public string URL;
         public int x = 0;
         public int y = 0;
         public int w = 0;
         public int h = 0;
-        public double s=1;
+        public double s = 1;
         public bool On = true;
 
         public LibVLC _libvlc;
@@ -21,8 +21,8 @@ namespace IPCams {
 
 
         public void init(string url) {
-            URL=url;
-            if (url=="") return;
+            URL = url;
+            if (url == "") return;
             _libvlc = new LibVLC();
 
             _mediaPlayer = new MediaPlayer(_libvlc);
@@ -42,8 +42,14 @@ namespace IPCams {
             }
             MediaPlayer.Scale = 0; //no zoom ?
             MediaPlayer.Volume = 0; // muted by default
-            s=1;
+            s = 1;
+            MediaPlayer.EncounteredError += HandleFailedPlayback;
             //MediaPlayer.UpdateViewpoint();
+        }
+
+        void HandleFailedPlayback(object sender, EventArgs e) {
+            Console.WriteLine("erro" + e.ToString());
+            Console.WriteLine("Media state " + _mediaPlayer.State);
         }
     }
 }

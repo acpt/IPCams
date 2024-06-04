@@ -408,9 +408,20 @@ namespace IPCams {
             case "Move Up":
                 if (i > 0) {
                     Janela store = new Janela();
-                    store = cam[i - 1];
-                    cam[i - 1] = cam[i];
-                    cam[i] = store;
+                    store = cam[i];
+                    bool go = true;
+                    int ii = i;
+                    while (go) {
+                        if (ii - 1 >= 0) {
+                            if (cam[ii - 1].On) {
+                                cam[i] = cam[ii-1];
+                                cam[ii - 1] = store;
+                                go = false;
+                            }
+                            else ii--;
+                        }
+                        else { go = false; }
+                    }
                     DoGrid(true);
                     SetCamsMenu();
                 }
@@ -418,9 +429,20 @@ namespace IPCams {
             case "Move Down":
                 if (i < cam.Count - 1) {
                     Janela store = new Janela();
-                    store = cam[i + 1];
-                    cam[i + 1] = cam[i];
-                    cam[i] = store;
+                    store = cam[i];
+                    bool go = true;
+                    int ii = i;
+                    while (go) {
+                        if (ii + 1 < cam.Count - 1) {
+                            if (cam[ii + 1].On) {
+                                cam[i] = cam[ii + 1];
+                                cam[ii + 1] = store;
+                                go = false;
+                            }
+                            else ii++;
+                        }
+                        else { go = false; }
+                    }
                     DoGrid(true);
                     SetCamsMenu();            
                 }
