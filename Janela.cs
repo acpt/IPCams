@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Policy;
 using System.Text;
 using System.Threading.Tasks;
 using LibVLCSharp.Shared;
@@ -13,16 +14,20 @@ namespace IPCams {
         public int y = 0;
         public int w = 0;
         public int h = 0;
+        public int r = 0;
+        public int c = 0;
         public double s = 1;
         public bool On = true;
 
         public LibVLC _libvlc;
         public MediaPlayer _mediaPlayer;
-
+        //public string Name;
 
         public void init(string url) {
             URL = url;
-            if (url == "") return;
+            this.Name = Guid.NewGuid().ToString();
+
+            //if (url == "") return;
             _libvlc = new LibVLC();
 
             _mediaPlayer = new MediaPlayer(_libvlc);
@@ -34,8 +39,15 @@ namespace IPCams {
 
             this.MediaPlayer = _mediaPlayer;
             try {
-                Uri _url = new Uri(URL.Replace("#", "%23"));
-                this.MediaPlayer.Play(new Media(_libvlc, _url));
+                //Uri _url = new Uri("http://google.com");
+                //if ((URL ?? "") != "") { _url = new Uri(URL.Replace("#", "%23")); }
+                if (url != "") {
+                    Uri _url = new Uri(URL.Replace("#", "%23"));
+                    this.MediaPlayer.Play(new Media(_libvlc, _url));
+                }
+                else {
+                    this.MediaPlayer.Stop();
+                }
             }
             catch (InvalidCastException e) {
 

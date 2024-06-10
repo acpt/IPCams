@@ -58,6 +58,7 @@ namespace IPCams {
             // 
             // tableLayoutPanel1
             // 
+            this.tableLayoutPanel1.AllowDrop = true;
             this.tableLayoutPanel1.BackColor = System.Drawing.Color.Black;
             this.tableLayoutPanel1.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
             this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 782F));
@@ -66,7 +67,7 @@ namespace IPCams {
             this.tableLayoutPanel1.Location = new System.Drawing.Point(0, 0);
             this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
             this.tableLayoutPanel1.Name = "tableLayoutPanel1";
-            this.tableLayoutPanel1.Size = new System.Drawing.Size(782, 404);
+            this.tableLayoutPanel1.Size = new System.Drawing.Size(782, 481);
             this.tableLayoutPanel1.TabIndex = 5;
             // 
             // contextMenuStrip1
@@ -163,7 +164,7 @@ namespace IPCams {
             this.AutoValidate = System.Windows.Forms.AutoValidate.EnableAllowFocusChange;
             this.BackColor = System.Drawing.SystemColors.GrayText;
             this.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
-            this.ClientSize = new System.Drawing.Size(782, 404);
+            this.ClientSize = new System.Drawing.Size(782, 481);
             this.Controls.Add(this.tableLayoutPanel1);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Name = "Form1";
@@ -185,87 +186,163 @@ namespace IPCams {
         int current_r = 0;
         //int current_cams = 0;
 
-        public void DoGrid(bool force=false) {
-            int CamCount = 0;
-            foreach (Janela j in cam) {
-                if (j.On) CamCount++;
-            }
-
-            //load params
-
-            //cria janelas carregadas, tamanho e local 
-
-            //calcula com 16*9 divisao do rectangulo actual
-            int dv = (int)(this.Width / this.Height);
-            int dh = (int)(this.Height * (16f / 9f) / this.Width);
-
-            
-            int c = (int)(Math.Sqrt(CamCount) + .999);      
-            int r = (int)((double)CamCount / c + .999);
-
-            if (dh > 1) {
-                //balanca pelas diferencas 
-                c = (int)(Math.Sqrt((double)CamCount / dh) + .999);
-                r = (int)((double)CamCount / c + .999);
-            }
-            else
-                if (dv > 1) {
-                    r = (int)(Math.Sqrt((double)CamCount / dv) + .999);
-                    c = (int)((double)CamCount / r + .999);
-            }
-
-            //Console.WriteLine ("DoGrid " + r +","+ c);
-
-            if ((current_r != r && current_c != c) || force ){
+        public void DoGrid(bool force=false, bool nodispose=true, int fullWindow=-1) {
+            if (fullWindow != -1) {
                 tableLayoutPanel1.Controls.Clear();
                 tableLayoutPanel1.ColumnStyles.Clear();
                 tableLayoutPanel1.RowStyles.Clear();
 
-                tableLayoutPanel1.ColumnCount = c;
-                tableLayoutPanel1.RowCount = r;
+                tableLayoutPanel1.ColumnCount = 1;
+                tableLayoutPanel1.RowCount = 1;
 
                 tableLayoutPanel1.BackColor = SystemColors.Desktop;
                 tableLayoutPanel1.Name = "Painel";
-                //add rows and 
-                float pc = 100 / c ;
-                for (int i = 0; i < c; i++) {
-                    tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, pc));
-                }
-                float pr = 100 / r;
-                for (int i = 0; i < r; i++) {
-                    tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, pr));
-                }
-                //tableLayoutPanel1.Size = new System.Drawing.Size(621, 355);
+
+                tableLayoutPanel1.Controls.Add(cam[fullWindow], 1, 1);
+
                 tableLayoutPanel1.TabIndex = 1;
                 tableLayoutPanel1.Dock = DockStyle.Fill;
-
-                //fill cams
-                int wc = 0; int wr = 0;
-                for (int i = 0; i < cam.Count; i++) {
-                    cam[i].Name = "videoView " + i; //name here case of moves - number is used to get position
+            }
+            else {
+                ///cam visiveis
+                int CamCount = 0; bool first = false; List<int> rem = new List<int>(); int firstI = 0;
+                for (int i = cam.Count - 1; i >= 0; i--) { //procura 1 cam On nao "" e conta para baixo
                     if (cam[i].On) {
-                        if (force) {
-                            if (cam[i].MediaPlayer != null) {
-                                cam[i].MediaPlayer.Dispose();
-                                cam[i].MediaPlayer = null;
-                            }
-                        }
-                        if (cam[i].MediaPlayer == null ) {
-                            cam[i].init(GrokCmd(cam[i].Text));
-                            //cam[i].MediaPlayer.Title = i;
-                            //cam[i].MediaPlayer.EncounteredError += delegate(object sender, EventArgs e) { MP_Error(sender, e, i); };
-                        }
-                        tableLayoutPanel1.Controls.Add(cam[i], wc, wr);
-                        wc++;
-                        if (wc >= c) {
-                            wc = 0; wr++;
+                        if (cam[i].Text != "" && !first) { first = true; firstI = i; }
+                        if (first) {
+                            CamCount++;
                         }
                     }
                 }
+                for (int i = firstI; i<cam.Count - 1;i++) { //marca On para a frente para apagar
+                    if (cam[i].On && cam[i].Text=="") rem.Add(i);
+                }
+                ///strip Last Empty Cams;
+                for (int i = rem.Count - 1; i >= 0; i--) {
+                    if (cam[rem[i]].MediaPlayer != null) {
+                        cam[rem[i]].MediaPlayer.Dispose();
+                        cam[rem[i]].MediaPlayer = null;
+                    }
+                    cam.RemoveAt(rem[i]);
+                }
 
+
+                ///calcula com 16*9 divisao do rectangulo actual
+                int dv = (int)(this.Width / this.Height);
+                int dh = (int)(this.Height * (16f / 9f) / this.Width);
+
+
+                int c = (int)(Math.Sqrt(CamCount) + .999);
+                int r = (int)((double)CamCount / c + .999);
+
+                if (dh > 1) {
+                    //balanca pelas diferencas 
+                    c = (int)(Math.Sqrt((double)CamCount / dh) + .999);
+                    r = (int)((double)CamCount / c + .999);
+                }
+                else
+                    if (dv > 1) {
+                    r = (int)(Math.Sqrt((double)CamCount / dv) + .999);
+                    c = (int)((double)CamCount / r + .999);
+                }
+
+                if ((current_r != r && current_c != c) || force || nodispose) {
+                    tableLayoutPanel1.Controls.Clear();
+                    tableLayoutPanel1.ColumnStyles.Clear();
+                    tableLayoutPanel1.RowStyles.Clear();
+
+                    tableLayoutPanel1.ColumnCount = c;
+                    tableLayoutPanel1.RowCount = r;
+
+                    tableLayoutPanel1.BackColor = SystemColors.Desktop;
+                    tableLayoutPanel1.Name = "Painel";
+                    //add rows and 
+                    float pc = 100 / c ;
+                    for (int i = 0; i < c; i++) {
+                        tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, pc));
+                    }
+                    float pr = 100 / r;
+                    for (int i = 0; i < r; i++) {
+                        tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, pr));
+                    }
+                    //tableLayoutPanel1.Size = new System.Drawing.Size(621, 355);
+                    tableLayoutPanel1.TabIndex = 1;
+                    tableLayoutPanel1.Dock = DockStyle.Fill;
+
+                    #region r*c
+                    //fill cams
+                    //int n = 0;
+                    //for (int rr = 0; rr < r; rr++) {
+                    //    for (int cc = 0; cc < c; cc++) {
+                    //        int T = cam.Count;
+                    //        if (n > T) { //add empty cam
+                    //            cam.Insert(T + 1, new Janela());
+                    //            JanelaDefaults(cam[T + 1], GrokCmd(""));
+                    //        }
+                    //        cam[n].Name = "videoView " + n; //name here case of moves - number is used to get position
+                    //        if (cam[n].On) {
+                    //            if (force & !nodispose) {
+                    //                if (cam[n].MediaPlayer != null) {
+                    //                    cam[n].MediaPlayer.Dispose();
+                    //                    cam[n].MediaPlayer = null;
+                    //                }
+                    //            }
+                    //            if (cam[n].MediaPlayer == null) {
+                    //                cam[n].init(GrokCmd(cam[n].Text));
+                    //                //cam[i].MediaPlayer.Title = i;
+                    //                //cam[i].MediaPlayer.EncounteredError += delegate(object sender, EventArgs e) { MP_Error(sender, e, i); };
+                    //            }
+                    //            tableLayoutPanel1.Controls.Add(cam[n], cc, rr);
+
+                    //        }
+                    //        cam[n].w = cc; //set coordenates for drag and drop
+                    //        cam[n].h = rr;
+                    //        n++;
+
+                    //    }
+                    //}
+                    #endregion
+
+                    int wc = 0; int wr = 0;int i_On = 0; int wi = 0;
+                    for (int i = 0; i < cam.Count; i++) {
+                        if (cam[i].On) {
+                            if (force) {
+                                if (cam[i].MediaPlayer != null) {
+                                    cam[i].MediaPlayer.Dispose();
+                                    cam[i].MediaPlayer = null;
+                                }
+                            }
+                            if (cam[i].MediaPlayer == null) {
+                                cam[i].init(GrokCmd(cam[i].Text));
+                                //cam[i].MediaPlayer.Title = i;
+                                //cam[i].MediaPlayer.EncounteredError += delegate(object sender, EventArgs e) { MP_Error(sender, e, i); };
+                            }
+                            tableLayoutPanel1.Controls.Add(cam[i], wc, wr);
+                            cam[i].c = wc;
+                            cam[i].r = wr;
+                            wc++;
+                            if (wc >= c) {
+                                wc = 0; wr++;
+                            }
+                            i_On++;
+                            wi=i;
+                        }
+                    }
+                    //fill last cam spots
+                    for (int i = i_On; i < c * r; i++) {
+                        cam.Insert(wi + 1, new Janela());
+                        tableLayoutPanel1.Controls.Add(cam[wi + 1], wc, wr);
+                        cam[wi + 1].c = wc;
+                        cam[wi + 1].r = wr;
+                        JanelaDefaults(cam[wi + 1], GrokCmd(nullVideo));
+
+                        wi++;
+                        wc++;
+                    }
+                }
+                current_r = r;
+                current_c = c;
             }
-            current_r = r;
-            current_c = c;
 
             ResumeLayout(true);
         }
@@ -281,7 +358,7 @@ namespace IPCams {
         }
 
         public void JanelaDefaults(Janela j, string url) {
-
+            j.URL = url;
             j.Location = new System.Drawing.Point(0, 0);
             //cam[i].Name = "videoView " + i;
             j.BackColor = System.Drawing.Color.Blue;
@@ -291,14 +368,17 @@ namespace IPCams {
             //j.Click += new System.EventHandler(this.videoView_Click);
             j.MouseWheel += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseWheel);
             j.MouseClick += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseClick);
-            j.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseClick);
+            j.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseDoubleClick);
             j.MouseDown += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseDown);
             j.MouseUp += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseUp);
             j.MouseMove += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseMove);
+            j.AllowDrop = true;
+            j.DragEnter += new System.Windows.Forms.DragEventHandler(this.videoView_DragEnter);
+            j.DragDrop += new System.Windows.Forms.DragEventHandler(this.videoView_DragDrop);
 
             j.ContextMenuStrip = contextMenuStrip1;
             int x = url.IndexOf(",");
-            if (x == -1) {
+            if (x == -1) { //url sem virgula -> activa
                 j.Text = url;
                 j.On = true;
             }

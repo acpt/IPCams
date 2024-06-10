@@ -18,6 +18,8 @@ using Tools;
 namespace IPCams {
     public partial class Form1 : Form {
 
+        public string nullVideo = "";
+        //string nullVideo = "http://194.208.13.28:90/cgi-bin/faststream.jpg?stream=half&fps=15&rand=COUNTER";
         //string VIDEO_URL1 = "";
         //string VIDEO_URL2 = "";
         //ibVLC _libvlc;
@@ -37,16 +39,16 @@ namespace IPCams {
         public Form1() {
             InitializeComponent();
 
-            this.Text = "IPCams 240205";
+            this.AllowDrop = true;
+            this.Text = "IPCams 240606";
             this.Refresh();
-
 
             Funcs.LoadCfg(ref Loadipcams);
 
             if (Loadipcams.Count == 0) AddCam(-1);
 
             LoadCams(); 
-            DoGrid();
+            //DoGrid(); wait for resize ?
             SetCamsMenu();
 
             //checkTimer.Tick += new EventHandler(VerificaCams);
@@ -152,14 +154,33 @@ namespace IPCams {
             Properties.Settings.Default.Save();
         }
 
+        int DragFrom=-1;
+
+        private void videoView_DragEnter(object sender, EventArgs e) { //not working
+            Janela j = (Janela)sender;
+            DragEventArgs me = (DragEventArgs)e;
+            int i = cam.FindIndex(c => c.Name == j.Name);
+            DragFrom = i;
+            Console.WriteLine("Entrou:" + i );
+            me.Effect = DragDropEffects.Move;
+        }
+
+        private void videoView_DragDrop(object sender, EventArgs e) { //not working
+            Janela j = (Janela)sender;
+            DragEventArgs me = (DragEventArgs)e;
+            int i = cam.FindIndex(c => c.Name == j.Name);
+            Console.WriteLine("Entrou:" + DragFrom + " saiu:" + i);
+            DragFrom = i;
+        }
+
         private void videoView_MouseWheel(object sender, EventArgs e) {
             double sx = 0.025;
 
             Janela j = (Janela)sender;
             MouseEventArgs me = (MouseEventArgs)e;
-            string camera = j.Name;
-            int i = Convert.ToInt32(camera.Substring(camera.IndexOf(" ") + 1));
+            int i = cam.FindIndex(c => c.Name == j.Name);
             MediaPlayer mp = cam[i].MediaPlayer;
+            if (mp==null) return;
             uint n =0; uint w=0; uint h=0;           
             mp.Size(n, ref w, ref h); //Tamanho real do video
             int vw=cam[i].Width; int vh=cam[i].Height; //tamanho da janela 
@@ -227,40 +248,58 @@ namespace IPCams {
         }
 
 
-        string MouseDown = null;
+        bool MouseDown = false;
         Point startPos;
         Point currentPos;
         int startJan=-1;
 
         private void videoView_MouseMove(object sender, System.Windows.Forms.MouseEventArgs e) {
-            //if (MouseDown == "L") {
-            //    int i = startJan;
-            //    MediaPlayer mp = cam[i].MediaPlayer;
-            //    uint n = 0; uint w = 0; uint h = 0;
-            //    mp.Size(n, ref w, ref h); //Tamanho real do video
-            //    int vw = cam[i].Width; int vh = cam[i].Height; //tamanho da janela 
-            //    //double s = cam[i].s;
-            //    int x = cam[i].x;
-            //    int y = cam[i].y;
-
-            //    x = x + (int)((currentPos.X - startPos.X) * w / vw);  //move delta
-            //    y = y + (int)((currentPos.Y - startPos.Y) * h / vh);
-
-            //    //corrige (x,y) fora de janela
-            //    if (x < 0) x = 0;
-            //    if (y < 0) y = 0;
-            //    if (x + cam[i].w > w) x = (int)w - cam[i].w;
-            //    if (y + cam[i].h > h) y = (int)h - cam[i].h;
-
-            //    //crop
-            //    string CropStr = (cam[i].w + x) + "x" + (cam[i].h + y) + "+" + x + "+" + y;
-            //    mp.CropGeometry = CropStr;
-            //}
+            if (MouseDown) {
+                this.Cursor = Cursors.SizeAll;
+            }
         }
         private void videoView_MouseUp(object sender, System.Windows.Forms.MouseEventArgs e) {
-            MouseDown=null;
+            this.Cursor = Cursors.Default;
+            MouseDown = false;
+
+            Janela j = (Janela)sender;
+            int i = cam.FindIndex(c => c.Name == j.Name);
+
+            int dw = 0;
+            int dh = 0;
+
+            int w = j.Width;  //deve ser o tamanho da mae a dividir pelas posicoes x
+            int h = j.Height; //deve ser o tamanho da mae a dividir pelas posicoes y
+            dw = e.X/w; dh = e.Y/h;
+            if (e.X < 0) dw = dw - 1;
+            if (e.Y < 0) dh = dh - 1;
+            int nc = j.c + dw;
+            int nr = j.r + dh;
+            Console.WriteLine("dw:" + dw + " dh:" + dh);
+            Console.WriteLine("nw:" + nc + " nh:" + nr);
+            if (dw!=0 || dh!=0) { // mexeu
+                //se dentro troca posicao 
+                Janela store = new Janela();
+                store = j; //bool found= false;   
+                for (int n = 0;n < cam.Count; n++) {
+                    if (cam[n].On == true & cam[n].c == nc & cam[n].r == nr) { 
+                        //string name = cam[i].Name; //é preciso ?
+                        cam[i] = cam[n];
+                        //cam[i].Name = store.Name;
+                        cam[n] = store;
+                        //cam[n].Name = name;
+                        //found = true;
+                        DoGrid(false,true);
+                        break;
+                    }
+                }
+                //if (!found) {
+                //    cria cameras para mover
+                //}
+            }
         }
         private void videoView_MouseDown(object sender, System.Windows.Forms.MouseEventArgs e) {
+            MouseDown = true;
             //currentPos = e.Location;
 
             //switch (e.Button) {
@@ -289,15 +328,32 @@ namespace IPCams {
             //}
         }
 
+        bool FullScreen = false;
+
+        private void videoView_MouseDoubleClick(object sender, System.Windows.Forms.MouseEventArgs e) {
+            //_mediaPlayer1.SetAudioTrack(1);
+            FullScreen = !FullScreen;
+            if (FullScreen) {
+                MouseEventArgs me = (MouseEventArgs)e;
+
+                Janela j = (Janela)sender;
+                int i = cam.FindIndex(c => c.Name == j.Name);
+                //int i = Convert.ToInt32(camera.Substring(camera.IndexOf(" ") + 1));
+                DoGrid(false,false, i);
+                //mete este em modo de sobreposicao
+            }
+            else DoGrid();
+        }
+
         private void videoView_MouseClick(object sender, System.Windows.Forms.MouseEventArgs e) {
             //_mediaPlayer1.SetAudioTrack(1);
             MouseEventArgs me = (MouseEventArgs)e;
 
             Janela j = (Janela)sender;
-            string camera = j.Name;
-            int i = Convert.ToInt32(camera.Substring(camera.IndexOf(" ") + 1));
+            int i = cam.FindIndex(c => c.Name == j.Name);
             startJan = i;
             MediaPlayer mp = cam[i].MediaPlayer;
+            if (mp==null) return;
 
             switch (me.Button) {
 
@@ -366,7 +422,7 @@ namespace IPCams {
         private void ContextMenuStrip_click(object sender, ToolStripItemClickedEventArgs e) {
             ContextMenuStrip cm = (ContextMenuStrip)sender;
             string camera = cm.SourceControl.Name;
-            int i = Convert.ToInt32(camera.Substring(camera.IndexOf(" ")+1));
+            int i = cam.FindIndex(c => c.Name == camera);
 
             contextMenuStrip1.Hide();
             //camToolStripMenuItem[i].BackColor = Color.Brown;
@@ -385,8 +441,10 @@ namespace IPCams {
             case "Del Cam":
                 camRstp = "Delete Cam[" + cam[i].Text +  "] ? ";
                 if (Tools.Funcs.ShowDialog(ref camRstp, "Atention", false)==DialogResult.OK) {
-                    cam[i].MediaPlayer.Stop();
-                    cam[i].MediaPlayer.Dispose();
+                    if (cam[i].MediaPlayer != null) {
+                        cam[i].MediaPlayer.Stop();
+                        cam[i].MediaPlayer.Dispose();
+                    }
                     cam.Remove(cam[i]);
                     DoGrid(true);
                     SetCamsMenu();
@@ -466,9 +524,20 @@ namespace IPCams {
                 cam[i].MediaPlayer.Play();
                 break;
             case "Off":
-                cam[i].On = !cam[i].On;
-                camToolStripMenuItem[i].Text = CamItemText(i, cam[i]);
-            DoGrid(true);
+                cam[i].On = false;
+                if (cam[i].Text == "") {
+                    if (cam[i].MediaPlayer != null) {
+                        cam[i].MediaPlayer.Stop();
+                        cam[i].MediaPlayer.Dispose();
+                    }
+                    cam.RemoveAt(i);
+                    DoGrid(true);
+                    SetCamsMenu();
+                }
+                else {
+                    camToolStripMenuItem[i].Text = CamItemText(i, cam[i]);
+                    DoGrid(true);
+                }
                 break;
             default:
                 if (e.ClickedItem.Text.Substring(0,6)=="Camera") {
