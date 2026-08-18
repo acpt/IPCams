@@ -18,9 +18,11 @@ namespace IPCams {
         public int c = 0;
         public double s = 1;
         public bool On = true;
+        public long Time = 0;
 
         public LibVLC _libvlc;
         public MediaPlayer _mediaPlayer;
+
         //public string Name;
 
         public void init(string url) {
@@ -31,19 +33,30 @@ namespace IPCams {
             _libvlc = new LibVLC();
 
             _mediaPlayer = new MediaPlayer(_libvlc);
-            _mediaPlayer.EnableHardwareDecoding = false;
+            _mediaPlayer.EnableHardwareDecoding = true;
+            //_mediaPlayer.
             //_mediaPlayer.EnableHardwareDecoding = true;  //problems
             _mediaPlayer.AspectRatio = "16:9";
             _mediaPlayer.EnableMouseInput = false;
             _mediaPlayer.EnableKeyInput = false;
+            _mediaPlayer.EncounteredError += OnStreamError;
+            _mediaPlayer.EndReached += OnStreamEnded;
+            _mediaPlayer.Buffering += OnStreamBuffering;
+            //_mediaPlayer.au//
 
             this.MediaPlayer = _mediaPlayer;
             try {
                 //Uri _url = new Uri("http://google.com");
                 //if ((URL ?? "") != "") { _url = new Uri(URL.Replace("#", "%23")); }
                 if (url != "") {
-                    Uri _url = new Uri(URL.Replace("#", "%23"));
-                    this.MediaPlayer.Play(new Media(_libvlc, _url));
+                    try {
+                        Uri _url = new Uri(URL.Replace("#", "%23"));
+                        this.MediaPlayer.Play(new Media(_libvlc, _url));                    
+                    }
+                    catch (Exception e) {
+                        this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SR: Erro no Url=" + e.ToString());
+                    }
+                    //Uri _url = new Uri(URL);
                 }
                 else {
                     this.MediaPlayer.Stop();
@@ -52,10 +65,12 @@ namespace IPCams {
             catch (InvalidCastException e) {
 
             }
-            MediaPlayer.Scale = 0; //no zoom ?
-            MediaPlayer.Volume = 0; // muted by default
+            this.MediaPlayer.SetMarqueeInt(VideoMarqueeOption.Enable, 1);
+            this.MediaPlayer.SetMarqueeInt(VideoMarqueeOption.Size, 60);
+            this.MediaPlayer.Scale = 0;  //no zoom ?
+            this.MediaPlayer.Volume = 0; // muted by default
             s = 1;
-            MediaPlayer.EncounteredError += HandleFailedPlayback;
+            this.MediaPlayer.EncounteredError += HandleFailedPlayback;
             //MediaPlayer.UpdateViewpoint();
         }
 
@@ -63,5 +78,22 @@ namespace IPCams {
             Console.WriteLine("erro" + e.ToString());
             Console.WriteLine("Media state " + _mediaPlayer.State);
         }
+
+
+        private void OnStreamError(object sender, EventArgs e) {
+            Console.WriteLine("ERRO R: " + URL + " stream encountered an error or stopped.");
+            this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SR: " + e.ToString());
+        }
+        private void OnStreamEnded(object sender, EventArgs e) {
+            Console.WriteLine("ERRO E:" + URL + " stream ended." + e.ToString());
+            this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SE: " + e.ToString());
+        }
+        private void OnStreamBuffering(object sender, EventArgs e) {
+            Console.WriteLine("B:" + URL + " stream buffering." + e.ToString());
+            //this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SB: " + e.ToString());
+        }
+
+
+
     }
 }

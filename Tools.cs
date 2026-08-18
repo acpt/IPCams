@@ -289,12 +289,13 @@ namespace Tools {
             if (list != null)
                 return;
 
-            var arpStream = ExecuteCommandLine("arp", "-a");
-            List<string> result = new List<string>();
-            while (!arpStream.EndOfStream) {
-                var line = arpStream.ReadLine().Trim();
-                result.Add(line);
-            }
+            //var arpStream = ExecuteCommandLine("arp", "-a");
+            //List<string> result = new List<string>();
+            //while (!arpStream.EndOfStream) {
+            //    var line = arpStream.ReadLine().Trim();
+            //    result.Add(line);
+            //}
+            var result = executa("arp", "-a");
 
             list = result.Where(x => !string.IsNullOrEmpty(x) && (x.Contains("dynamic") || x.Contains("static")))
                 .Select(x => {
@@ -305,10 +306,29 @@ namespace Tools {
 
         public static string FindIPFromMacAddress(string macAddress) {
             InitializeGetIPsAndMac();
-            IPAndMac item = list.SingleOrDefault(x => x.MAC == macAddress);
-            if (item == null)
+            try {
+                //IPAndMac item = list.FirstOrDefault(x => x.MAC == macAddress);
+                //if (item == null)
+                //    return null;
+                //return item.IP;
+                List<IPAndMac> items = list.Where(x => x.MAC == macAddress).ToList();
+                if (items.Count == 0)
+                    return null;
+
+                IPAndMac item=new IPAndMac();
+                foreach (IPAndMac i in items) {
+                    var rc = executa("ping", i.IP + " -n 1");
+                    item = i;
+                    if (rc[2].IndexOf("unreachable") == 0) {
+                        break;
+                    }                    
+                }
+
+                return item.IP;
+            }
+            catch {
                 return null;
-            return item.IP;
+            }
         }
 
         public static string FindMacFromIPAddress(string ip) {
@@ -323,5 +343,18 @@ namespace Tools {
             public string IP { get; set; }
             public string MAC { get; set; }
         }
-    }
+
+        public static List<string> executa(string cmd, string args) {
+            var rcStream = ExecuteCommandLine(cmd , args);
+
+            List<string> result = new List<string>();
+            while (!rcStream.EndOfStream) {
+                var line = rcStream.ReadLine().Trim();
+                result.Add(line);
+            }
+
+            return result;
+        }
+            
+}
 }

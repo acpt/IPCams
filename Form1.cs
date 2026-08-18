@@ -2,22 +2,23 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
+using System.Security.Policy;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Automation;
 using System.Windows.Forms;
 using LibVLCSharp.Shared;
 using Tools;
-using System.Threading;
-
-using System.Windows.Automation;
-using System.Diagnostics;
 using Tools;
 
 namespace IPCams {
     public partial class Form1 : Form {
-
+        int errorCount = 0;
         public string nullVideo = "";
         //string nullVideo = "http://194.208.13.28:90/cgi-bin/faststream.jpg?stream=half&fps=15&rand=COUNTER";
         //string VIDEO_URL1 = "";
@@ -35,12 +36,16 @@ namespace IPCams {
             //"rtsp://user:pass@dns.com:554/cam/realmonitor?channel=1&subtype=1",
         //};
         static System.Windows.Forms.Timer checkTimer = new System.Windows.Forms.Timer();
-        
+
+        string titulo;
         public Form1() {
             InitializeComponent();
+            Assembly assembly = Assembly.LoadFrom("LibVLCSharp.dll");
+            Version ver = assembly.GetName().Version;
 
+            titulo = "IPCams 250502 - VLCSharp " + ver;
             this.AllowDrop = true;
-            this.Text = "IPCams 240606";
+            this.Text = titulo;
             this.Refresh();
 
             Funcs.LoadCfg(ref Loadipcams);
@@ -52,9 +57,8 @@ namespace IPCams {
             SetCamsMenu();
 
             //checkTimer.Tick += new EventHandler(VerificaCams);
-            //checkTimer.Interval = 30000;
+            //checkTimer.Interval = 10 * 1000;
             //checkTimer.Start();
-
         }
 
         public void SetCamsMenu(int delta = 0) {
@@ -157,6 +161,7 @@ namespace IPCams {
         int DragFrom=-1;
 
         private void videoView_DragEnter(object sender, EventArgs e) { //not working
+            if (FullScreen) return;
             Janela j = (Janela)sender;
             DragEventArgs me = (DragEventArgs)e;
             int i = cam.FindIndex(c => c.Name == j.Name);
@@ -166,12 +171,16 @@ namespace IPCams {
         }
 
         private void videoView_DragDrop(object sender, EventArgs e) { //not working
+            if (FullScreen) return;
             Janela j = (Janela)sender;
             DragEventArgs me = (DragEventArgs)e;
             int i = cam.FindIndex(c => c.Name == j.Name);
             Console.WriteLine("Entrou:" + DragFrom + " saiu:" + i);
             DragFrom = i;
         }
+
+
+        public LibVLC _libvlc;
 
         private void videoView_MouseWheel(object sender, EventArgs e) {
             double sx = 0.025;
@@ -180,16 +189,37 @@ namespace IPCams {
             MouseEventArgs me = (MouseEventArgs)e;
             int i = cam.FindIndex(c => c.Name == j.Name);
             MediaPlayer mp = cam[i].MediaPlayer;
-            if (mp==null) return;
             uint n =0; uint w=0; uint h=0;           
             mp.Size(n, ref w, ref h); //Tamanho real do video
+            if (w == 0 || h == 0) {
+                w = 1920; h = 1080;
+            }
+            if (mp==null) {
+                //return;
+                string URL = cam[i].URL;
+                if (URL is null || URL == "") return;
+                errorCount++;
+                this.Text = titulo + "  stops:" + errorCount;
+                this.Refresh();
+                Uri _url = new Uri(URL.Replace("#", "%23"));
+                mp.Play( new Media(_libvlc, _url));
+                w = 1920; h = 1080;
+            }
             int vw=cam[i].Width; int vh=cam[i].Height; //tamanho da janela 
 
             int ox,oy,ow,oh;
             int x = 0; int y = 0; double s = 1;
 
             string cg = mp.CropGeometry;
-            
+            //if (cg==null || cg=="0x0+0+0") {
+            //    mp.Size(n, ref w, ref h);
+            //    if (w== 0 || h==0) {
+            //        w = 1920; h = 1080;
+            //    }
+            //    mp.CropGeometry = "1920x1080+0+0";
+            //    cg = mp.CropGeometry;
+            //}
+
             if (cg!=null) {
                 //restaura "x" "y" e tamanhos para calcular o "s" dos settings anteriores
                 oy = Convert.ToInt32(cg.Substring(cg.LastIndexOf("+") + 1 ));
@@ -254,14 +284,15 @@ namespace IPCams {
         int startJan=-1;
 
         private void videoView_MouseMove(object sender, System.Windows.Forms.MouseEventArgs e) {
+            if (FullScreen) return;
             if (MouseDown) {
                 this.Cursor = Cursors.SizeAll;
             }
         }
         private void videoView_MouseUp(object sender, System.Windows.Forms.MouseEventArgs e) {
+            if (FullScreen) return;
             this.Cursor = Cursors.Default;
             MouseDown = false;
-
             Janela j = (Janela)sender;
             int i = cam.FindIndex(c => c.Name == j.Name);
 
@@ -299,6 +330,7 @@ namespace IPCams {
             }
         }
         private void videoView_MouseDown(object sender, System.Windows.Forms.MouseEventArgs e) {
+            if (FullScreen) return;
             MouseDown = true;
             //currentPos = e.Location;
 
@@ -347,6 +379,7 @@ namespace IPCams {
 
         private void videoView_MouseClick(object sender, System.Windows.Forms.MouseEventArgs e) {
             //_mediaPlayer1.SetAudioTrack(1);
+            if (FullScreen) return;
             MouseEventArgs me = (MouseEventArgs)e;
 
             Janela j = (Janela)sender;
@@ -425,6 +458,7 @@ namespace IPCams {
             int i = cam.FindIndex(c => c.Name == camera);
 
             contextMenuStrip1.Hide();
+            if (FullScreen) return;
             //camToolStripMenuItem[i].BackColor = Color.Brown;
 
 
@@ -464,46 +498,49 @@ namespace IPCams {
                 }
                 break;
             case "Move Up":
-                if (i > 0) {
-                    Janela store = new Janela();
-                    store = cam[i];
-                    bool go = true;
-                    int ii = i;
-                    while (go) {
-                        if (ii - 1 >= 0) {
-                            if (cam[ii - 1].On) {
-                                cam[i] = cam[ii-1];
-                                cam[ii - 1] = store;
-                                go = false;
-                            }
-                            else ii--;
-                        }
-                        else { go = false; }
-                    }
-                    DoGrid(true);
-                    SetCamsMenu();
-                }
+                cam[i].MediaPlayer.EnableHardwareDecoding = true;
+                //if (i > 0) {
+                //    Janela store = new Janela();
+                //    store = cam[i];
+                //    bool go = true;
+                //    int ii = i;
+                //    while (go) {
+                //        if (ii - 1 >= 0) {
+                //            if (cam[ii - 1].On) {
+                //                cam[i] = cam[ii-1];
+                //                cam[ii - 1] = store;
+                //                go = false;
+                //            }
+                //            else ii--;
+                //        }
+                //        else { go = false; }
+                //    }
+                //    DoGrid(true);
+                //    SetCamsMenu();
+                //}
             break;
             case "Move Down":
-                if (i < cam.Count - 1) {
-                    Janela store = new Janela();
-                    store = cam[i];
-                    bool go = true;
-                    int ii = i;
-                    while (go) {
-                        if (ii + 1 < cam.Count - 1) {
-                            if (cam[ii + 1].On) {
-                                cam[i] = cam[ii + 1];
-                                cam[ii + 1] = store;
-                                go = false;
-                            }
-                            else ii++;
-                        }
-                        else { go = false; }
-                    }
-                    DoGrid(true);
-                    SetCamsMenu();            
-                }
+                cam[i].MediaPlayer.EnableHardwareDecoding = false;
+
+                //if (i < cam.Count - 1) {
+                //    Janela store = new Janela();
+                //    store = cam[i];
+                //    bool go = true;
+                //    int ii = i;
+                //    while (go) {
+                //        if (ii + 1 < cam.Count - 1) {
+                //            if (cam[ii + 1].On) {
+                //                cam[i] = cam[ii + 1];
+                //                cam[ii + 1] = store;
+                //                go = false;
+                //            }
+                //            else ii++;
+                //        }
+                //        else { go = false; }
+                //    }
+                //    DoGrid(true);
+                //    SetCamsMenu();            
+                //}
             break;
             case "Mute/UnMute":
                 if (cam[i].MediaPlayer.Volume == 0) {
@@ -512,6 +549,20 @@ namespace IPCams {
                 else {
                     cam[i].MediaPlayer.Volume = 0;
                 }
+                break;
+            case "Restart All":
+                //cam[i].MediaPlayer.Stop();
+                foreach (var c in cam) {
+                    if (c.URL != "" && c.On) {
+                        c.MediaPlayer.Dispose();
+                        c.MediaPlayer = null;
+                        c.init(GrokCmd(c.Text));
+                    }
+                }
+                //DoGrid(true);
+
+
+                cam[i].MediaPlayer.Play();
                 break;
             case "Restart":
                 //cam[i].MediaPlayer.Stop();
@@ -561,20 +612,41 @@ namespace IPCams {
             else if (i == -1) System.Environment.Exit(0);
         }
 
-        private static void VerificaCams(Object myObject, EventArgs myEventArgs) {
-            for(int i=0; i<cam.Count; i++) {
-                MediaPlayer mp = cam[i].MediaPlayer;
+        int cnt = 0; int stp = 0;
+        private void VerificaCams(Object myObject, EventArgs myEventArgs) {
+            cnt++;
+            this.Text = titulo + " " + cnt + " (" + stp + ")"; 
+            for (int i=0; i<cam.Count; i++) {
+                if (cam[i].MediaPlayer != null) {
+                    MediaPlayer mp = cam[i].MediaPlayer;
 
-                uint n = 0; uint w = 0; uint h = 0;
-                mp.Size(n, ref w, ref h); //Tamanho real do video  PING
-                //if (cam[i].MediaPlayer.IsPlaying == false) {
-                if (w==0 && h == 0) { 
-                    Console.WriteLine("Player [" + i + "]  Parou - forca play");
-                    cam[i].MediaPlayer.Dispose();
-                    cam[i].MediaPlayer = null;
-                    cam[i].init(GrokCmd(cam[i].Text));
-                } 
-                mp.Dispose();
+                    uint n = 0; uint w = 0; uint h = 0;
+                    mp.Size(n, ref w, ref h); //Tamanho real do video  PING
+                                              //if (cam[i].MediaPlayer.IsPlaying == false) {
+                                              //if (w==0 && h == 0) { 
+
+                    //System.Diagnostics.Debug.WriteLine(i + " " + mp.Time + " p" + mp.IsPlaying);
+                    long T = mp.Time;
+                    if (T == cam[i].Time) {
+                        stp++;
+                        System.Diagnostics.Debug.WriteLine("Player [" + i + "]  Parou - forca play");
+                        cam[i].MediaPlayer.Dispose();
+                        cam[i].MediaPlayer = null;
+                        cam[i].init(GrokCmd(cam[i].Text));
+                    }
+                    cam[i].Time = T;
+                    
+
+                    //if (mp.State == VLCState.Stopped) {
+                    //    stp++;
+                    //    System.Diagnostics.Debug.WriteLine("Player [" + i + "]  Parou - forca play");
+                    //    cam[i].MediaPlayer.Dispose();
+                    //    cam[i].MediaPlayer = null;
+                    //    cam[i].init(GrokCmd(cam[i].Text));
+                    //}                 
+
+                }
+                //mp.Dispose();
             }
 
         }

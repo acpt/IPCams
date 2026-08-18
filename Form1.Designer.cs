@@ -41,6 +41,7 @@ namespace IPCams {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Form1));
             this.tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
             this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
+            this.toolStripMenuItem2 = new System.Windows.Forms.ToolStripMenuItem();
             this.restartToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMenuItem1 = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripSeparator3 = new System.Windows.Forms.ToolStripSeparator();
@@ -48,9 +49,6 @@ namespace IPCams {
             this.remCamToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.editCamToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
-            this.moveUpToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.moveDownToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.toolStripSeparator2 = new System.Windows.Forms.ToolStripSeparator();
             this.muteToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripSeparator4 = new System.Windows.Forms.ToolStripSeparator();
             this.contextMenuStrip1.SuspendLayout();
@@ -73,6 +71,7 @@ namespace IPCams {
             // contextMenuStrip1
             // 
             this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.toolStripMenuItem2,
             this.restartToolStripMenuItem,
             this.toolStripMenuItem1,
             this.toolStripSeparator3,
@@ -80,14 +79,17 @@ namespace IPCams {
             this.remCamToolStripMenuItem,
             this.editCamToolStripMenuItem,
             this.toolStripSeparator1,
-            this.moveUpToolStripMenuItem,
-            this.moveDownToolStripMenuItem,
-            this.toolStripSeparator2,
             this.muteToolStripMenuItem,
             this.toolStripSeparator4});
             this.contextMenuStrip1.Name = "contextMenuStrip1";
-            this.contextMenuStrip1.Size = new System.Drawing.Size(151, 204);
+            this.contextMenuStrip1.Size = new System.Drawing.Size(151, 176);
             this.contextMenuStrip1.ItemClicked += new System.Windows.Forms.ToolStripItemClickedEventHandler(this.ContextMenuStrip_click);
+            // 
+            // toolStripMenuItem2
+            // 
+            this.toolStripMenuItem2.Name = "toolStripMenuItem2";
+            this.toolStripMenuItem2.Size = new System.Drawing.Size(150, 22);
+            this.toolStripMenuItem2.Text = "Restart All";
             // 
             // restartToolStripMenuItem
             // 
@@ -128,23 +130,6 @@ namespace IPCams {
             // 
             this.toolStripSeparator1.Name = "toolStripSeparator1";
             this.toolStripSeparator1.Size = new System.Drawing.Size(147, 6);
-            // 
-            // moveUpToolStripMenuItem
-            // 
-            this.moveUpToolStripMenuItem.Name = "moveUpToolStripMenuItem";
-            this.moveUpToolStripMenuItem.Size = new System.Drawing.Size(150, 22);
-            this.moveUpToolStripMenuItem.Text = "Move Up";
-            // 
-            // moveDownToolStripMenuItem
-            // 
-            this.moveDownToolStripMenuItem.Name = "moveDownToolStripMenuItem";
-            this.moveDownToolStripMenuItem.Size = new System.Drawing.Size(150, 22);
-            this.moveDownToolStripMenuItem.Text = "Move Down";
-            // 
-            // toolStripSeparator2
-            // 
-            this.toolStripSeparator2.Name = "toolStripSeparator2";
-            this.toolStripSeparator2.Size = new System.Drawing.Size(147, 6);
             // 
             // muteToolStripMenuItem
             // 
@@ -334,8 +319,7 @@ namespace IPCams {
                         tableLayoutPanel1.Controls.Add(cam[wi + 1], wc, wr);
                         cam[wi + 1].c = wc;
                         cam[wi + 1].r = wr;
-                        JanelaDefaults(cam[wi + 1], GrokCmd(nullVideo));
-
+                        JanelaDefaults(cam[wi + 1], GrokCmd(nullVideo));                        
                         wi++;
                         wc++;
                     }
@@ -376,7 +360,7 @@ namespace IPCams {
             j.DragEnter += new System.Windows.Forms.DragEventHandler(this.videoView_DragEnter);
             j.DragDrop += new System.Windows.Forms.DragEventHandler(this.videoView_DragDrop);
 
-            j.ContextMenuStrip = contextMenuStrip1;
+            if (url != nullVideo) j.ContextMenuStrip = contextMenuStrip1;
             int x = url.IndexOf(",");
             if (x == -1) { //url sem virgula -> activa
                 j.Text = url;
@@ -398,15 +382,13 @@ namespace IPCams {
         private ToolStripMenuItem remCamToolStripMenuItem;
         private ToolStripMenuItem editCamToolStripMenuItem;
         private ToolStripSeparator toolStripSeparator1;
-        private ToolStripMenuItem moveUpToolStripMenuItem;
-        private ToolStripMenuItem moveDownToolStripMenuItem;
-        private ToolStripSeparator toolStripSeparator2;
         private ToolStripMenuItem muteToolStripMenuItem;
         private ToolStripMenuItem restartToolStripMenuItem;
         private ToolStripSeparator toolStripSeparator3;
         private ToolStripSeparator toolStripSeparator4;
         private List<ToolStripMenuItem> camToolStripMenuItem =  new List<ToolStripMenuItem>();
         private ToolStripMenuItem toolStripMenuItem1;
+        private ToolStripMenuItem toolStripMenuItem2;
     }
 }
 
