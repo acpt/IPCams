@@ -10,10 +10,8 @@ using System.Security.Policy;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Automation;
 using System.Windows.Forms;
 using LibVLCSharp.Shared;
-using Tools;
 using Tools;
 
 namespace IPCams {
@@ -40,7 +38,7 @@ namespace IPCams {
         string titulo;
         public Form1() {
             InitializeComponent();
-            Assembly assembly = Assembly.LoadFrom("LibVLCSharp.dll");
+            Assembly assembly = typeof(LibVLC).Assembly;
             Version ver = assembly.GetName().Version;
 
             titulo = "IPCams 250502 - VLCSharp " + ver;
