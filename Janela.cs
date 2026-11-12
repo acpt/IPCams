@@ -1,14 +1,20 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Policy;
-using System.Text;
-using System.Threading.Tasks;
+using System;
+using System.Threading;
 using LibVLCSharp.Shared;
 
 namespace IPCams {
 
+    /// <summary>
+    /// Painel de video para uma camara RTSP (LibVLCSharp / VLC 3.x).
+    ///  - Uma unica instancia LibVLC partilhada por todas as camaras.
+    ///  - RTSP sobre TCP + network-caching configuravel.
+    ///  - Religa automaticamente (com backoff) em erro, fim de stream ou imagem congelada.
+    ///  - Nunca chama o VLC de dentro de um evento do VLC (evita deadlocks).
+    /// Mantem os mesmos campos publicos e o metodo init(url) usados pelo Form1.
+    /// </summary>
     public partial class Janela : LibVLCSharp.WinForms.VideoView {
+
+        // ---- campos usados pelo Form1 / Tools (nao mudar nomes) ----
         public string URL;
         public int x = 0;
         public int y = 0;
@@ -20,80 +26,255 @@ namespace IPCams {
         public bool On = true;
         public long Time = 0;
 
-        public LibVLC _libvlc;
+        public LibVLC _libvlc;          // aponta para a instancia partilhada
         public MediaPlayer _mediaPlayer;
 
-        //public string Name;
+        // ---- configuracao global ----
+        public static int NetworkCachingMs = 300;   // buffer de rede (ms). Subir p/ 1000 em links fracos/VPN
+        public static bool RtspOverTcp = true;      // TCP evita imagem cinzenta/perdas via VPN/NAT
+        public static int WatchdogSeconds = 10;     // de quanto em quanto tempo verifica se congelou
+        private const int MinReconnectMs = 2000;
+        private const int MaxReconnectMs = 30000;
+
+        // ---- LibVLC partilhado ----
+        private static readonly object _libLock = new object();
+        private static LibVLC _shared;
+        public static LibVLC SharedLibVLC {
+            get {
+                lock (_libLock) {
+                    if (_shared == null) {
+                        Core.Initialize();
+                        _shared = new LibVLC("--no-video-title-show", "--quiet");
+                    }
+                    return _shared;
+                }
+            }
+        }
+
+        // ---- estado interno ----
+        private Media _media;
+        private System.Windows.Forms.Timer _reconnectTimer;
+        private System.Windows.Forms.Timer _watchdog;
+        private int _reconnectDelayMs = MinReconnectMs;
+        private long _lastTime = -1;
+        private volatile bool _disposing;
+        public int Reconnects { get; private set; }
 
         public void init(string url) {
-            URL = url;
-            this.Name = Guid.NewGuid().ToString();
+            URL = url ?? "";
+            if (string.IsNullOrEmpty(this.Name)) this.Name = Guid.NewGuid().ToString();
 
-            //if (url == "") return;
-            _libvlc = new LibVLC();
+            StopTimers();
+            ReleasePlayer();
 
+            _libvlc = SharedLibVLC;
             _mediaPlayer = new MediaPlayer(_libvlc);
             _mediaPlayer.EnableHardwareDecoding = true;
-            //_mediaPlayer.
-            //_mediaPlayer.EnableHardwareDecoding = true;  //problems
             _mediaPlayer.AspectRatio = "16:9";
-            _mediaPlayer.EnableMouseInput = false;
+            _mediaPlayer.EnableMouseInput = false;   // deixa os cliques chegarem ao WinForms
             _mediaPlayer.EnableKeyInput = false;
+            _mediaPlayer.Scale = 0;
+            _mediaPlayer.Volume = 0;                 // mudo por defeito
+
             _mediaPlayer.EncounteredError += OnStreamError;
             _mediaPlayer.EndReached += OnStreamEnded;
-            _mediaPlayer.Buffering += OnStreamBuffering;
-            //_mediaPlayer.au//
+            _mediaPlayer.Playing += OnStreamPlaying;
 
             this.MediaPlayer = _mediaPlayer;
-            try {
-                //Uri _url = new Uri("http://google.com");
-                //if ((URL ?? "") != "") { _url = new Uri(URL.Replace("#", "%23")); }
-                if (url != "") {
-                    try {
-                        Uri _url = new Uri(URL.Replace("#", "%23"));
-                        this.MediaPlayer.Play(new Media(_libvlc, _url));                    
-                    }
-                    catch (Exception e) {
-                        this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SR: Erro no Url=" + e.ToString());
-                    }
-                    //Uri _url = new Uri(URL);
-                }
-                else {
-                    this.MediaPlayer.Stop();
-                }
-            }
-            catch (InvalidCastException e) {
-
-            }
-            this.MediaPlayer.SetMarqueeInt(VideoMarqueeOption.Enable, 1);
-            this.MediaPlayer.SetMarqueeInt(VideoMarqueeOption.Size, 60);
-            this.MediaPlayer.Scale = 0;  //no zoom ?
-            this.MediaPlayer.Volume = 0; // muted by default
+            _mediaPlayer.SetMarqueeInt(VideoMarqueeOption.Enable, 1);
+            _mediaPlayer.SetMarqueeInt(VideoMarqueeOption.Size, 40);
             s = 1;
-            this.MediaPlayer.EncounteredError += HandleFailedPlayback;
-            //MediaPlayer.UpdateViewpoint();
+
+            if (URL == "") return;
+
+            _reconnectDelayMs = MinReconnectMs;
+            StartStream();
+            StartWatchdog();
         }
 
-        void HandleFailedPlayback(object sender, EventArgs e) {
-            Console.WriteLine("erro" + e.ToString());
-            Console.WriteLine("Media state " + _mediaPlayer.State);
+        // ---------------------------------------------------------------------
+        // Arranque / religacao
+        // ---------------------------------------------------------------------
+        private void StartStream() {
+            var mp = _mediaPlayer;
+            if (!IsAlive(mp) || string.IsNullOrEmpty(URL)) return;
+
+            Media media;
+            try {
+                // '#' na password parte o URL -> escapa
+                var uri = new Uri(URL.Replace("#", "%23"));
+                media = new Media(_libvlc, uri);
+                media.AddOption(":network-caching=" + NetworkCachingMs);
+                if (RtspOverTcp) media.AddOption(":rtsp-tcp");
+            }
+            catch (Exception e) {
+                ShowText("URL invalido: " + e.Message);
+                return;
+            }
+
+            var old = _media;
+            _media = media;
+            _lastTime = -1;
+
+            // Stop/Play podem bloquear -> fora da thread de UI
+            ThreadPool.QueueUserWorkItem(_ => {
+                try {
+                    if (!IsAlive(mp)) return;
+                    mp.Stop();
+                    mp.Play(media);
+                }
+                catch (Exception ex) {
+                    Console.WriteLine("Play falhou " + SafeUrl() + ": " + ex.Message);
+                }
+                finally {
+                    old?.Dispose();
+                }
+            });
         }
 
+        /// <summary>Agenda uma religacao (thread de UI). Ignora se ja ha uma agendada.</summary>
+        private void ScheduleReconnect(string reason) {
+            if (_disposing || !On || string.IsNullOrEmpty(URL) || !IsAlive(_mediaPlayer)) return;
+            if (_reconnectTimer == null) {
+                _reconnectTimer = new System.Windows.Forms.Timer();
+                _reconnectTimer.Tick += ReconnectTick;
+            }
+            if (_reconnectTimer.Enabled) return;
 
+            Console.WriteLine("Religar " + SafeUrl() + " (" + reason + ") em " + _reconnectDelayMs + " ms");
+            ShowText(reason + " - a religar...");
+            _reconnectTimer.Interval = _reconnectDelayMs;
+            _reconnectTimer.Start();
+        }
+
+        private void ReconnectTick(object sender, EventArgs e) {
+            _reconnectTimer.Stop();
+            if (_disposing || !On) return;
+            Reconnects++;
+            _reconnectDelayMs = Math.Min(_reconnectDelayMs * 2, MaxReconnectMs);
+            StartStream();
+        }
+
+        // ---------------------------------------------------------------------
+        // Watchdog: detecta imagem congelada (Time nao avanca) ou erro silencioso
+        // Stop intencional (ex. clique do meio) fica em Stopped e NAO e religado.
+        // ---------------------------------------------------------------------
+        private void StartWatchdog() {
+            if (_watchdog == null) {
+                _watchdog = new System.Windows.Forms.Timer();
+                _watchdog.Tick += WatchdogTick;
+            }
+            _watchdog.Interval = Math.Max(2, WatchdogSeconds) * 1000;
+            _watchdog.Start();
+        }
+
+        private void WatchdogTick(object sender, EventArgs e) {
+            var mp = _mediaPlayer;
+            if (_disposing || !On || !IsAlive(mp) || string.IsNullOrEmpty(URL)) return;
+
+            switch (mp.State) {
+                case VLCState.Playing:
+                    long t = mp.Time;
+                    if (_lastTime >= 0 && t == _lastTime) ScheduleReconnect("Imagem parada");
+                    _lastTime = t;
+                    break;
+                case VLCState.Error:
+                case VLCState.Ended:
+                    ScheduleReconnect("Sem sinal");
+                    break;
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Eventos do VLC (correm numa thread do VLC: nao chamar o player aqui!)
+        // ---------------------------------------------------------------------
         private void OnStreamError(object sender, EventArgs e) {
-            Console.WriteLine("ERRO R: " + URL + " stream encountered an error or stopped.");
-            this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SR: " + e.ToString());
+            Console.WriteLine("ERRO: " + SafeUrl());
+            OnUi(() => ScheduleReconnect("Erro"));
         }
+
         private void OnStreamEnded(object sender, EventArgs e) {
-            Console.WriteLine("ERRO E:" + URL + " stream ended." + e.ToString());
-            this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SE: " + e.ToString());
-        }
-        private void OnStreamBuffering(object sender, EventArgs e) {
-            Console.WriteLine("B:" + URL + " stream buffering." + e.ToString());
-            //this.MediaPlayer.SetMarqueeString(VideoMarqueeOption.Text, "SB: " + e.ToString());
+            Console.WriteLine("FIM: " + SafeUrl());
+            OnUi(() => ScheduleReconnect("Ligacao terminou"));
         }
 
+        private void OnStreamPlaying(object sender, EventArgs e) {
+            OnUi(() => {
+                _reconnectDelayMs = MinReconnectMs;
+                ShowText("");
+            });
+        }
 
+        // ---------------------------------------------------------------------
+        // Utilitarios
+        // ---------------------------------------------------------------------
+        private static bool IsAlive(MediaPlayer mp) {
+            return mp != null && mp.NativeReference != IntPtr.Zero;
+        }
 
+        private void OnUi(Action a) {
+            if (_disposing || IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke(a); } catch (InvalidOperationException) { }
+        }
+
+        private void ShowText(string text) {
+            var mp = _mediaPlayer;
+            ThreadPool.QueueUserWorkItem(_ => {
+                try { if (IsAlive(mp)) mp.SetMarqueeString(VideoMarqueeOption.Text, text); }
+                catch { }
+            });
+        }
+
+        /// <summary>URL sem utilizador/password, para logs.</summary>
+        private string SafeUrl() {
+            int at = URL?.LastIndexOf('@') ?? -1;
+            int sch = URL?.IndexOf("://") ?? -1;
+            return (at > 0 && sch >= 0 && at > sch) ? URL.Substring(0, sch + 3) + "***" + URL.Substring(at) : URL;
+        }
+
+        private void StopTimers() {
+            _reconnectTimer?.Stop();
+            _watchdog?.Stop();
+        }
+
+        /// <summary>Liberta o player anterior (se ainda nao foi libertado pelo Form1).</summary>
+        private void ReleasePlayer() {
+            var old = _mediaPlayer;
+            var oldMedia = _media;
+            _mediaPlayer = null;
+            _media = null;
+            if (old == null) { oldMedia?.Dispose(); return; }
+
+            old.EncounteredError -= OnStreamError;
+            old.EndReached -= OnStreamEnded;
+            old.Playing -= OnStreamPlaying;
+
+            if (IsAlive(old)) {
+                if (ReferenceEquals(this.MediaPlayer, old)) this.MediaPlayer = null;
+                ThreadPool.QueueUserWorkItem(_ => {
+                    try { old.Stop(); old.Dispose(); } catch { }
+                    oldMedia?.Dispose();
+                });
+            }
+            else {
+                oldMedia?.Dispose();
+            }
+        }
+
+        protected override void Dispose(bool disposing) {
+            if (disposing) {
+                _disposing = true;
+                StopTimers();
+                _reconnectTimer?.Dispose();
+                _watchdog?.Dispose();
+                var mp = _mediaPlayer;
+                if (mp != null) {
+                    mp.EncounteredError -= OnStreamError;
+                    mp.EndReached -= OnStreamEnded;
+                    mp.Playing -= OnStreamPlaying;
+                }
+            }
+            base.Dispose(disposing);
+        }
     }
 }

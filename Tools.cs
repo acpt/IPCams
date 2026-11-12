@@ -318,10 +318,10 @@ namespace Tools {
                 IPAndMac item=new IPAndMac();
                 foreach (IPAndMac i in items) {
                     var rc = executa("ping", i.IP + " -n 1");
-                    item = i;
                     if (rc[2].IndexOf("unreachable") == 0) {
                         break;
                     }                    
+                    item = i;
                 }
 
                 return item.IP;
