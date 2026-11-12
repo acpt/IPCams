@@ -661,7 +661,11 @@ namespace IPCams {
         }
 
         private void Form1_Resize(object sender, EventArgs e) {
-            DoGrid();
+            if (WindowState == FormWindowState.Minimized) return;
+            if (FullScreen) { tableLayoutPanel1.PerformLayout(); return; }
+            // so reconstroi a grelha se mudar o n. de linhas/colunas;
+            // caso contrario o TableLayoutPanel (Dock=Fill, %) redimensiona as camaras
+            DoGrid(false, false);
         }
 
         private void Form1_FormClosed(object sender, FormClosedEventArgs e) {

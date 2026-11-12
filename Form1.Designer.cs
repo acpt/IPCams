@@ -183,7 +183,9 @@ namespace IPCams {
                 tableLayoutPanel1.BackColor = SystemColors.Desktop;
                 tableLayoutPanel1.Name = "Painel";
 
-                tableLayoutPanel1.Controls.Add(cam[fullWindow], 1, 1);
+                tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+                tableLayoutPanel1.Controls.Add(cam[fullWindow], 0, 0);
 
                 tableLayoutPanel1.TabIndex = 1;
                 tableLayoutPanel1.Dock = DockStyle.Fill;
@@ -213,8 +215,10 @@ namespace IPCams {
 
 
                 ///calcula com 16*9 divisao do rectangulo actual
-                int dv = (int)(this.Width / this.Height);
-                int dh = (int)(this.Height * (16f / 9f) / this.Width);
+                int fw = Math.Max(1, this.ClientSize.Width);
+                int fh = Math.Max(1, this.ClientSize.Height);
+                int dv = (int)(fw / fh);
+                int dh = (int)(fh * (16f / 9f) / fw);
 
 
                 int c = (int)(Math.Sqrt(CamCount) + .999);
@@ -231,7 +235,8 @@ namespace IPCams {
                     c = (int)((double)CamCount / r + .999);
                 }
 
-                if ((current_r != r && current_c != c) || force || nodispose) {
+                if ((current_r != r || current_c != c) || force || nodispose) {
+                    tableLayoutPanel1.SuspendLayout();
                     tableLayoutPanel1.Controls.Clear();
                     tableLayoutPanel1.ColumnStyles.Clear();
                     tableLayoutPanel1.RowStyles.Clear();
@@ -242,11 +247,13 @@ namespace IPCams {
                     tableLayoutPanel1.BackColor = SystemColors.Desktop;
                     tableLayoutPanel1.Name = "Painel";
                     //add rows and 
-                    float pc = 100 / c ;
+                    float pc = 0;
+                    if (c != 0) pc = 100f / c;
                     for (int i = 0; i < c; i++) {
                         tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, pc));
                     }
-                    float pr = 100 / r;
+                    float pr = 0;
+                    if (r != 0) pr = 100f / r;
                     for (int i = 0; i < r; i++) {
                         tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, pr));
                     }
@@ -322,13 +329,15 @@ namespace IPCams {
                         JanelaDefaults(cam[wi + 1], GrokCmd(nullVideo));                        
                         wi++;
                         wc++;
+                        if (wc >= c) { wc = 0; wr++; }
                     }
+                    tableLayoutPanel1.ResumeLayout(true);
                 }
                 current_r = r;
                 current_c = c;
             }
 
-            ResumeLayout(true);
+            tableLayoutPanel1.PerformLayout();
         }
     
 
