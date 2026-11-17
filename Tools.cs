@@ -87,7 +87,8 @@ namespace Tools {
             inputBox.CancelButton = cancelButton;
 
             DialogResult result = inputBox.ShowDialog();
-            input = textBox.Text;
+            if (Input) input = textBox.Text;
+            inputBox.Dispose();
             return result;    
         }
 
@@ -100,9 +101,12 @@ namespace Tools {
          }
 
         public static void SaveCfg(List<IPCams.Janela> cam) {
-            if (cam.Count != 0) {
+            // ignora as janelas vazias de enchimento no fim da grelha
+            int last = cam.Count - 1;
+            while (last >= 0 && string.IsNullOrEmpty(cam[last].Text)) last--;
+            if (last >= 0) {
                 List<string> lines=new List<string>();
-                for (int i = 0; i < cam.Count; i++) {
+                for (int i = 0; i <= last; i++) {
                     lines.Add(cam[i].Text + "," + (cam[i].On?"1":"0"));
                 }
                 File.WriteAllLines("IPCams.cfg",lines);

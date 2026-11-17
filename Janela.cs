@@ -58,6 +58,8 @@ namespace IPCams {
         private int _reconnectDelayMs = MinReconnectMs;
         private long _lastTime = -1;
         private volatile bool _disposing;
+        // serializa todas as chamadas nativas ao VLC deste painel (Stop/Play/Dispose)
+        private readonly object _vlcLock = new object();
         public int Reconnects { get; private set; }
 
         public void init(string url) {
@@ -92,6 +94,33 @@ namespace IPCams {
             StartWatchdog();
         }
 
+        /// <summary>
+        /// Reinicia o stream (opcionalmente com novo URL) reutilizando o mesmo player.
+        /// Usar em vez de MediaPlayer.Dispose() + init() no Form1.
+        /// </summary>
+        public void Restart(string url = null) {
+            if (url != null) URL = url;
+            if (!IsAlive(_mediaPlayer)) { init(URL); return; }
+            StopTimers();
+            _reconnectDelayMs = MinReconnectMs;
+            if (string.IsNullOrEmpty(URL)) {
+                var mp = _mediaPlayer;
+                ThreadPool.QueueUserWorkItem(_ => { lock (_vlcLock) { try { if (IsAlive(mp)) mp.Stop(); } catch { } } });
+                return;
+            }
+            StartStream();
+            StartWatchdog();
+        }
+
+        /// <summary>
+        /// Para e liberta o player em seguranca (em background). Depois disto MediaPlayer == null
+        /// e init(url) cria um novo. Usar em vez de MediaPlayer.Stop()/Dispose() no Form1.
+        /// </summary>
+        public void Shutdown() {
+            StopTimers();
+            ReleasePlayer();
+        }
+
         // ---------------------------------------------------------------------
         // Arranque / religacao
         // ---------------------------------------------------------------------
@@ -119,9 +148,11 @@ namespace IPCams {
             // Stop/Play podem bloquear -> fora da thread de UI
             ThreadPool.QueueUserWorkItem(_ => {
                 try {
-                    if (!IsAlive(mp)) return;
-                    mp.Stop();
-                    mp.Play(media);
+                    lock (_vlcLock) {
+                        if (!IsAlive(mp)) return;
+                        mp.Stop();
+                        mp.Play(media);
+                    }
                 }
                 catch (Exception ex) {
                     Console.WriteLine("Play falhou " + SafeUrl() + ": " + ex.Message);
@@ -220,7 +251,7 @@ namespace IPCams {
         private void ShowText(string text) {
             var mp = _mediaPlayer;
             ThreadPool.QueueUserWorkItem(_ => {
-                try { if (IsAlive(mp)) mp.SetMarqueeString(VideoMarqueeOption.Text, text); }
+                try { lock (_vlcLock) { if (IsAlive(mp)) mp.SetMarqueeString(VideoMarqueeOption.Text, text); } }
                 catch { }
             });
         }
@@ -252,8 +283,10 @@ namespace IPCams {
             if (IsAlive(old)) {
                 if (ReferenceEquals(this.MediaPlayer, old)) this.MediaPlayer = null;
                 ThreadPool.QueueUserWorkItem(_ => {
-                    try { old.Stop(); old.Dispose(); } catch { }
-                    oldMedia?.Dispose();
+                    lock (_vlcLock) {
+                        try { old.Stop(); old.Dispose(); } catch { }
+                        oldMedia?.Dispose();
+                    }
                 });
             }
             else {

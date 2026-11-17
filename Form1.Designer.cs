@@ -201,15 +201,14 @@ namespace IPCams {
                         }
                     }
                 }
-                for (int i = firstI; i<cam.Count - 1;i++) { //marca On para a frente para apagar
-                    if (cam[i].On && cam[i].Text=="") rem.Add(i);
+                if (first) {
+                    for (int i = firstI + 1; i < cam.Count; i++) { //marca On vazias no fim para apagar (incl. a ultima)
+                        if (cam[i].On && cam[i].Text == "") rem.Add(i);
+                    }
                 }
                 ///strip Last Empty Cams;
                 for (int i = rem.Count - 1; i >= 0; i--) {
-                    if (cam[rem[i]].MediaPlayer != null) {
-                        cam[rem[i]].MediaPlayer.Dispose();
-                        cam[rem[i]].MediaPlayer = null;
-                    }
+                    cam[rem[i]].Shutdown();
                     cam.RemoveAt(rem[i]);
                 }
 
@@ -299,10 +298,7 @@ namespace IPCams {
                     for (int i = 0; i < cam.Count; i++) {
                         if (cam[i].On) {
                             if (force) {
-                                if (cam[i].MediaPlayer != null) {
-                                    cam[i].MediaPlayer.Dispose();
-                                    cam[i].MediaPlayer = null;
-                                }
+                                cam[i].Shutdown();
                             }
                             if (cam[i].MediaPlayer == null) {
                                 cam[i].init(GrokCmd(cam[i].Text));

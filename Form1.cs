@@ -104,6 +104,10 @@ namespace IPCams {
             int i = cmd.IndexOf("[");
             if (i > 0) {
                 string mac = cmd.Substring(i + 1, cmd.IndexOf("]") - i - 1);
+                if (mac.IndexOf("-")<0 && mac.Length==12) {
+                    mac = mac.Insert(2, "-").Insert(4, "-").Insert(6, "-").Insert(8, "-").Insert(10, "-");
+                }
+                if (mac.Length != 17) return "";
                 //IPTools.AutoClosingMessageBox.Show("[" + mac + "]","Procurando...",3000);
                 //Funcs.MessageBoxTimeout((System.IntPtr)0, "[" + mac + "]" , "Procura de Mac's", 0, 0, 2000);
 
@@ -463,34 +467,33 @@ namespace IPCams {
             string camRstp = "";
             switch (e.ClickedItem.Text) {
             case "Add Cam":
+                camRstp = "rtsp://";
                 if (Tools.Funcs.ShowDialog(ref camRstp, "Add Camera") == DialogResult.OK) {
-                    cam.Insert(i + 1, new Janela());
-                    JanelaDefaults(cam[i + 1], GrokCmd(camRstp));
-                    DoGrid(true);
+                    camRstp = (camRstp ?? "").Trim();
+                    if (camRstp == "" || camRstp == "rtsp://") break;   // nada escrito
+                    Janela nova = new Janela();
+                    cam.Insert(i + 1, nova);
+                    // guarda o texto original (com [mac]); o GrokCmd e feito no init pelo DoGrid
+                    JanelaDefaults(nova, camRstp);
+                    DoGrid(false, true);   // reconstroi a grelha sem reiniciar as outras camaras
                     SetCamsMenu();
+                    Tools.Funcs.SaveCfg(cam);
                 }
                 break;
             case "Del Cam":
                 camRstp = "Delete Cam[" + cam[i].Text +  "] ? ";
                 if (Tools.Funcs.ShowDialog(ref camRstp, "Atention", false)==DialogResult.OK) {
-                    if (cam[i].MediaPlayer != null) {
-                        cam[i].MediaPlayer.Stop();
-                        cam[i].MediaPlayer.Dispose();
-                    }
+                    cam[i].Shutdown();
                     cam.Remove(cam[i]);
-                    DoGrid(true);
+                    DoGrid(false, true);   // nao reinicia as outras camaras
                     SetCamsMenu();
                 }
             break;
             case "Edit Cam":
                 camRstp = cam[i].Text;
                 if (Tools.Funcs.ShowDialog(ref camRstp, "Edit") == DialogResult.OK) {
-                    //cam[i].MediaPlayer.Stop();
-                    cam[i].MediaPlayer.Dispose();
-                    cam[i].MediaPlayer = null;
-
                     cam[i].Text = camRstp;
-                    cam[i].init(GrokCmd(camRstp));
+                    cam[i].Restart(GrokCmd(camRstp));
                     //DoGrid(true);
                     Tools.Funcs.SaveCfg(cam);
                 }
@@ -541,6 +544,7 @@ namespace IPCams {
                 //}
             break;
             case "Mute/UnMute":
+                if (cam[i].MediaPlayer == null) break;
                 if (cam[i].MediaPlayer.Volume == 0) {
                     cam[i].MediaPlayer.Volume = 100;
                 }
@@ -552,60 +556,49 @@ namespace IPCams {
                 //cam[i].MediaPlayer.Stop();
                 foreach (var c in cam) {
                     if (c.URL != "" && c.On) {
-                        c.MediaPlayer.Dispose();
-                        c.MediaPlayer = null;
-                        c.init(GrokCmd(c.Text));
+                        c.Restart(GrokCmd(c.Text));
                     }
                 }
-                //DoGrid(true);
-
-
-                cam[i].MediaPlayer.Play();
                 break;
             case "Restart":
-                //cam[i].MediaPlayer.Stop();
-                cam[i].MediaPlayer.Dispose();
-                cam[i].MediaPlayer = null;
-                cam[i].init(GrokCmd(cam[i].Text));
-                //DoGrid(true);
-
-
-                cam[i].MediaPlayer.Play();
+                cam[i].Restart(GrokCmd(cam[i].Text));
                 break;
             case "Off":
                 cam[i].On = false;
                 if (cam[i].Text == "") {
-                    if (cam[i].MediaPlayer != null) {
-                        cam[i].MediaPlayer.Stop();
-                        cam[i].MediaPlayer.Dispose();
-                    }
+                    cam[i].Shutdown();
                     cam.RemoveAt(i);
-                    DoGrid(true);
+                    DoGrid(false, true);
                     SetCamsMenu();
                 }
                 else {
+                    cam[i].Shutdown();   // camara desligada deixa de receber o stream
                     camToolStripMenuItem[i].Text = CamItemText(i, cam[i]);
-                    DoGrid(true);
+                    DoGrid(false, true);
                 }
                 break;
             default:
                 if (e.ClickedItem.Text.Substring(0,6)=="Camera") {
                     int c = Convert.ToInt16(e.ClickedItem.Text.Substring(6, 3))-1;
                     cam[c].On = !cam[c].On;
+                    if (!cam[c].On) cam[c].Shutdown();   // ao ligar, o DoGrid faz o init
                     camToolStripMenuItem[c].Text = CamItemText(c, cam[c]);
-                    DoGrid(true);
+                    DoGrid(false, true);
                 }
                 break;
             }
         }
 
         void AddCam(int i) {
-            string camRstp = "rstp://user:pass@ipORnameOR[mac]:554/stream";
+            const string exemplo = "rtsp://user:pass@ipORnameOR[mac]:554/stream";
+            string camRstp = exemplo;
             if (Tools.Funcs.ShowDialog(ref camRstp, "Add Camera") == DialogResult.OK) {
-                if (String.IsNullOrEmpty( camRstp ) && i == -1) System.Environment.Exit(0);
-                else {
-                    Loadipcams.Add(camRstp);                    
+                camRstp = (camRstp ?? "").Trim();
+                if (camRstp == "" || camRstp == exemplo) {   // vazio ou exemplo sem alterar
+                    if (i == -1) System.Environment.Exit(0);
+                    return;
                 }
+                Loadipcams.Add(camRstp);
             }
             else if (i == -1) System.Environment.Exit(0);
         }
@@ -628,9 +621,7 @@ namespace IPCams {
                     if (T == cam[i].Time) {
                         stp++;
                         System.Diagnostics.Debug.WriteLine("Player [" + i + "]  Parou - forca play");
-                        cam[i].MediaPlayer.Dispose();
-                        cam[i].MediaPlayer = null;
-                        cam[i].init(GrokCmd(cam[i].Text));
+                        cam[i].Restart(GrokCmd(cam[i].Text));
                     }
                     cam[i].Time = T;
                     
