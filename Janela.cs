@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using LibVLCSharp.Shared;
 
@@ -44,7 +45,11 @@ namespace IPCams {
                 lock (_libLock) {
                     if (_shared == null) {
                         Core.Initialize();
-                        _shared = new LibVLC("--no-video-title-show", "--quiet");
+                        _shared = new LibVLC("--no-video-title-show");
+                        // erros do VLC (ex. 401 Unauthorized, connection refused) -> janela Output do VS
+                        _shared.Log += (s, e) => {
+                            if (e.Level == LogLevel.Error) Debug.WriteLine("[VLC] " + e.Module + ": " + e.Message);
+                        };
                     }
                     return _shared;
                 }
@@ -58,6 +63,7 @@ namespace IPCams {
         private int _reconnectDelayMs = MinReconnectMs;
         private long _lastTime = -1;
         private volatile bool _disposing;
+        private string _status = "";   // texto desenhado no painel enquanto nao ha video
         // serializa todas as chamadas nativas ao VLC deste painel (Stop/Play/Dispose)
         private readonly object _vlcLock = new object();
         public int Reconnects { get; private set; }
@@ -137,9 +143,11 @@ namespace IPCams {
                 if (RtspOverTcp) media.AddOption(":rtsp-tcp");
             }
             catch (Exception e) {
+                SetStatus("URL invalido (" + Host() + "): " + e.Message);
                 ShowText("URL invalido: " + e.Message);
                 return;
             }
+            SetStatus("A ligar " + Host() + " ...");
 
             var old = _media;
             _media = media;
@@ -173,7 +181,9 @@ namespace IPCams {
             if (_reconnectTimer.Enabled) return;
 
             Console.WriteLine("Religar " + SafeUrl() + " (" + reason + ") em " + _reconnectDelayMs + " ms");
+            Debug.WriteLine("Religar " + SafeUrl() + " (" + reason + ")");
             ShowText(reason + " - a religar...");
+            SetStatus(reason + " - " + Host() + "\na religar em " + (_reconnectDelayMs / 1000) + " s (tentativa " + (Reconnects + 1) + ")");
             _reconnectTimer.Interval = _reconnectDelayMs;
             _reconnectTimer.Start();
         }
@@ -233,12 +243,40 @@ namespace IPCams {
             OnUi(() => {
                 _reconnectDelayMs = MinReconnectMs;
                 ShowText("");
+                SetStatus("");
             });
         }
 
         // ---------------------------------------------------------------------
         // Utilitarios
         // ---------------------------------------------------------------------
+        /// <summary>Endereco (IP:porta) do URL, sem credenciais.</summary>
+        public string Host() {
+            string u = URL ?? "";
+            int sch = u.IndexOf("://");
+            int start = sch >= 0 ? sch + 3 : 0;
+            int at = u.LastIndexOf('@');
+            if (at >= start) start = at + 1;
+            int end = u.IndexOf('/', start);
+            return end > start ? u.Substring(start, end - start) : u.Substring(start);
+        }
+
+        private void SetStatus(string text) {
+            if (_status == text) return;
+            _status = text ?? "";
+            if (!IsDisposed) Invalidate();
+        }
+
+        protected override void OnPaint(System.Windows.Forms.PaintEventArgs e) {
+            base.OnPaint(e);
+            if (string.IsNullOrEmpty(_status)) return;
+            System.Windows.Forms.TextRenderer.DrawText(e.Graphics, _status, Font, ClientRectangle,
+                System.Drawing.Color.White,
+                System.Windows.Forms.TextFormatFlags.HorizontalCenter |
+                System.Windows.Forms.TextFormatFlags.VerticalCenter |
+                System.Windows.Forms.TextFormatFlags.WordBreak);
+        }
+
         private static bool IsAlive(MediaPlayer mp) {
             return mp != null && mp.NativeReference != IntPtr.Zero;
         }

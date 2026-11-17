@@ -41,7 +41,7 @@ namespace IPCams {
             Assembly assembly = typeof(LibVLC).Assembly;
             Version ver = assembly.GetName().Version;
 
-            titulo = "IPCams 250502 - VLCSharp " + ver;
+            titulo = "IPCams 261117 - VLCSharp " + ver;
             this.AllowDrop = true;
             this.Text = titulo;
             this.Refresh();
@@ -105,13 +105,13 @@ namespace IPCams {
             if (i > 0) {
                 string mac = cmd.Substring(i + 1, cmd.IndexOf("]") - i - 1);
                 if (mac.IndexOf("-")<0 && mac.Length==12) {
-                    mac = mac.Insert(2, "-").Insert(4, "-").Insert(6, "-").Insert(8, "-").Insert(10, "-");
+                    mac = mac.Insert(10, "-").Insert(8, "-").Insert(6, "-").Insert(4, "-").Insert(2, "-");
                 }
                 if (mac.Length != 17) return "";
                 //IPTools.AutoClosingMessageBox.Show("[" + mac + "]","Procurando...",3000);
                 //Funcs.MessageBoxTimeout((System.IntPtr)0, "[" + mac + "]" , "Procura de Mac's", 0, 0, 2000);
 
-                //ip = Tools.ARP.GetIPfromMAC(mac);
+                //ip = Tools.ARP.GetIPfromMAC(mac); 6c 4c bc a6 a8 fb
                 ip = IPMacMapper.FindIPFromMacAddress(mac);
                 //Funcs.Ping255("192.168.1.1");
                 if (ip == "") {
@@ -127,7 +127,7 @@ namespace IPCams {
                     //}
 
                 }
-                ip = cmd.Substring(0, cmd.IndexOf("[")) + ip + cmd.Substring(cmd.IndexOf("]") + 1);
+                 ip = cmd.Substring(0, cmd.IndexOf("[")) + ip + cmd.Substring(cmd.IndexOf("]") + 1);
             }
             return ip;
         }

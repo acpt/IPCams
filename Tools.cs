@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace Tools {
 
@@ -289,55 +290,51 @@ namespace Tools {
             return process.StandardOutput;
         }
 
-        private static void InitializeGetIPsAndMac() {
-            if (list != null)
-                return;
+        // "192.168.1.231   6c-4c-bc-a6-a8-fb   dynamic/dinamico" -> nao depende da lingua do Windows
+        private static readonly Regex ArpLine = new Regex(
+            @"(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}(?:[-:][0-9a-fA-F]{2}){5})");
 
-            //var arpStream = ExecuteCommandLine("arp", "-a");
-            //List<string> result = new List<string>();
-            //while (!arpStream.EndOfStream) {
-            //    var line = arpStream.ReadLine().Trim();
-            //    result.Add(line);
-            //}
-            var result = executa("arp", "-a");
-
-            list = result.Where(x => !string.IsNullOrEmpty(x) && (x.Contains("dynamic") || x.Contains("static")))
-                .Select(x => {
-                    string[] parts = x.Split(new string[] { " " }, StringSplitOptions.RemoveEmptyEntries);
-                    return new IPAndMac { IP = parts[0].Trim(), MAC = parts[1].Trim() };
-                }).ToList();
+        /// <summary>6C:4C:BC:A6:A8:FB -> 6c-4c-bc-a6-a8-fb (formato do arp -a)</summary>
+        public static string NormMac(string mac) {
+            return (mac ?? "").Trim().ToLowerInvariant().Replace(':', '-');
         }
 
+        private static void InitializeGetIPsAndMac() {
+            // le sempre a tabela ARP: o IP da camara pode mudar (DHCP)
+            var lines = executa("arp", "-a");
+            var novo = new List<IPAndMac>();
+            foreach (var line in lines) {
+                var m = ArpLine.Match(line);
+                if (m.Success) novo.Add(new IPAndMac { IP = m.Groups[1].Value, MAC = NormMac(m.Groups[2].Value) });
+            }
+            list = novo;
+        }
+
+        /// <summary>IP para o MAC dado, ou "" se nao estiver na tabela ARP.</summary>
         public static string FindIPFromMacAddress(string macAddress) {
-            InitializeGetIPsAndMac();
             try {
-                //IPAndMac item = list.FirstOrDefault(x => x.MAC == macAddress);
-                //if (item == null)
-                //    return null;
-                //return item.IP;
-                List<IPAndMac> items = list.Where(x => x.MAC == macAddress).ToList();
-                if (items.Count == 0)
-                    return null;
-
-                IPAndMac item=new IPAndMac();
-                foreach (IPAndMac i in items) {
-                    var rc = executa("ping", i.IP + " -n 1");
-                    if (rc[2].IndexOf("unreachable") == 0) {
-                        break;
-                    }                    
-                    item = i;
+                InitializeGetIPsAndMac();
+                string mac = NormMac(macAddress);
+                List<string> ips = list.Where(x => x.MAC == mac && !x.IP.EndsWith(".255"))
+                                       .Select(x => x.IP).Distinct().ToList();
+                if (ips.Count == 0) return "";
+                if (ips.Count == 1) return ips[0];
+                // varios IPs com o mesmo MAC (entradas antigas): usa o que responde
+                using (var ping = new Ping()) {
+                    foreach (string ip in ips) {
+                        try { if (ping.Send(ip, 500).Status == IPStatus.Success) return ip; } catch { }
+                    }
                 }
-
-                return item.IP;
+                return ips[0];
             }
             catch {
-                return null;
+                return "";
             }
         }
 
         public static string FindMacFromIPAddress(string ip) {
             InitializeGetIPsAndMac();
-            IPAndMac item = list.SingleOrDefault(x => x.IP == ip);
+            IPAndMac item = list.FirstOrDefault(x => x.IP == ip);
             if (item == null)
                 return null;
             return item.MAC;
