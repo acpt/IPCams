@@ -1,0 +1,1145 @@
+diff --git a/.gitignore b/.gitignore
+index 9491a2f..e743412 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -360,4 +360,5 @@ MigrationBackup/
+ .ionide/
+ 
+ # Fody - auto-generated XML schema
+-FodyWeavers.xsd
+\ No newline at end of file
++FodyWeavers.xsd
++_to_delete/
+diff --git a/Form1.Designer.cs b/Form1.Designer.cs
+index d7ed73c..4bed00d 100644
+--- a/Form1.Designer.cs
++++ b/Form1.Designer.cs
+@@ -4,7 +4,7 @@ using System.Collections.Generic;
+ //using System.ComponentModel;
+ using System.Data;
+ using System.Drawing;
+-//using System.Linq;
++using System.Linq;
+ //using System.Text;
+ //using System.Threading.Tasks;
+ using System.Windows.Forms;
+@@ -169,173 +169,189 @@ namespace IPCams {
+ 
+         int current_c = 0;
+         int current_r = 0;
+-        //int current_cams = 0;
++        /// <summary>Deixa sempre 1 espaco livre na grelha (para Add Cam / largar janelas soltas).</summary>
++        public static bool KeepFreeSpot = true;
++        /// <summary>0 = n. de colunas automatico; maior que 0 depois de apagar uma coluna vazia.</summary>
++        int _colsOverride = 0;
++
++        /// <summary>Linhas e colunas para n camaras visiveis (16:9 pela forma da janela).</summary>
++        void CalcGrid(int n, out int c, out int r) {
++            int CamCount = Math.Max(1, n + (KeepFreeSpot ? 1 : 0));   // +1 espaco livre
++            if (_colsOverride > 0) {
++                c = _colsOverride;
++                r = Math.Max(1, (CamCount + c - 1) / c);
++                return;
++            }
++            int fw = Math.Max(1, this.ClientSize.Width);
++            int fh = Math.Max(1, this.ClientSize.Height);
++            int dv = (int)(fw / fh);
++            int dh = (int)(fh * (16f / 9f) / fw);
++            c = (int)(Math.Sqrt(CamCount) + .999);
++            r = (int)((double)CamCount / c + .999);
++            if (dh > 1) {
++                c = (int)(Math.Sqrt((double)CamCount / dh) + .999);
++                r = (int)((double)CamCount / c + .999);
++            }
++            else if (dv > 1) {
++                r = (int)(Math.Sqrt((double)CamCount / dv) + .999);
++                c = (int)((double)CamCount / r + .999);
++            }
++            c = Math.Max(1, c); r = Math.Max(1, r);
++        }
++
++        static bool IsBlankAt(List<Janela> vis, int k) {
++            return k < vis.Count && string.IsNullOrEmpty(vis[k].Text);
++        }
++        static bool IsEmptyAt(List<Janela> vis, int k) {
++            return k >= vis.Count || string.IsNullOrEmpty(vis[k].Text);   // espaco livre ou espaco vazio da lista
++        }
+ 
++        /// <summary>
++        /// Se houver uma linha ou coluna so com espacos vazios (com pelo menos um espaco vazio da lista,
++        /// para nao apagar o espaco livre), apaga-a e devolve true.
++        /// </summary>
++        bool CollapseEmpty(List<Janela> vis, int c, int r) {
++            for (int row = 0; row < r; row++) {
++                bool empty = true, blank = false;
++                for (int col = 0; col < c && empty; col++) {
++                    int k = row * c + col;
++                    if (!IsEmptyAt(vis, k)) empty = false;
++                    else if (IsBlankAt(vis, k)) blank = true;
++                }
++                if (empty && blank) {
++                    for (int col = 0; col < c; col++) {
++                        int k = row * c + col;
++                        if (IsBlankAt(vis, k)) { vis[k].Shutdown(); cam.Remove(vis[k]); }
++                    }
++                    return true;
++                }
++            }
++            if (c > 1) {
++                for (int col = 0; col < c; col++) {
++                    bool empty = true, blank = false;
++                    for (int row = 0; row < r && empty; row++) {
++                        int k = row * c + col;
++                        if (!IsEmptyAt(vis, k)) empty = false;
++                        else if (IsBlankAt(vis, k)) blank = true;
++                    }
++                    if (empty && blank) {
++                        for (int row = 0; row < r; row++) {
++                            int k = row * c + col;
++                            if (IsBlankAt(vis, k)) { vis[k].Shutdown(); cam.Remove(vis[k]); }
++                        }
++                        _colsOverride = c - 1;   // uma coluna a menos: as camaras ficam nas mesmas linhas
++                        return true;
++                    }
++                }
++            }
++            return false;
++        }
++        List<Janela> _shown = new List<Janela>();       // camaras na grelha, pela ordem
++        List<Control> _fillers = new List<Control>();   // paineis vazios: so visuais, NAO estao na lista cam
++
++        /// <summary>Painel preto para os espacos vazios da grelha (com o menu do botao direito).</summary>
++        Control NewFiller() {
++            Panel p = new Panel();
++            p.BackColor = System.Drawing.Color.Black;
++            p.Dock = DockStyle.Fill;
++            p.Margin = new Padding(3);
++            p.ContextMenuStrip = contextMenuStrip1;
++            return p;
++        }
++
++        void ClearGrid() {
++            tableLayoutPanel1.Controls.Clear();
++            tableLayoutPanel1.ColumnStyles.Clear();
++            tableLayoutPanel1.RowStyles.Clear();
++            foreach (Control f in _fillers) f.Dispose();
++            _fillers.Clear();
++        }
++
++        /// <summary>
++        /// Monta a grelha com as camaras ligadas (On) e nao soltas, pela ordem da lista cam.
++        /// force: reinicia os players. nodispose: refaz a grelha mesmo sem mudar linhas/colunas.
++        /// fullWindow: mostra so essa camara (duplo clique).
++        /// </summary>
+         public void DoGrid(bool force=false, bool nodispose=true, int fullWindow=-1) {
+-            if (fullWindow != -1) {
+-                tableLayoutPanel1.Controls.Clear();
+-                tableLayoutPanel1.ColumnStyles.Clear();
+-                tableLayoutPanel1.RowStyles.Clear();
++            tableLayoutPanel1.SuspendLayout();
++            try {
++                DoGridInner(force, nodispose, fullWindow);
++            }
++            catch (Exception ex) {
++                System.Diagnostics.Debug.WriteLine("DoGrid: " + ex);
++            }
++            finally {
++                // tem de ser sempre retomado; senao a grelha deixa de se atualizar ate reiniciar a app
++                tableLayoutPanel1.ResumeLayout(true);
++                tableLayoutPanel1.PerformLayout();
++                tableLayoutPanel1.Invalidate(true);
++            }
++        }
+ 
++        void DoGridInner(bool force, bool nodispose, int fullWindow) {
++            tableLayoutPanel1.BackColor = SystemColors.Desktop;
++            tableLayoutPanel1.Name = "Painel";
++            tableLayoutPanel1.Dock = DockStyle.Fill;
++            tableLayoutPanel1.ContextMenuStrip = contextMenuStrip1;   // menu tambem entre as celulas
++
++            if (fullWindow >= 0 && fullWindow < cam.Count) {
++                ClearGrid();
+                 tableLayoutPanel1.ColumnCount = 1;
+                 tableLayoutPanel1.RowCount = 1;
+-
+-                tableLayoutPanel1.BackColor = SystemColors.Desktop;
+-                tableLayoutPanel1.Name = "Painel";
+-
+                 tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                 tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+                 tableLayoutPanel1.Controls.Add(cam[fullWindow], 0, 0);
+-
+-                tableLayoutPanel1.TabIndex = 1;
+-                tableLayoutPanel1.Dock = DockStyle.Fill;
++                _shown = new List<Janela>();      // ao sair do ecra inteiro a grelha e refeita
++                current_c = 0; current_r = 0;
+             }
+             else {
+-                ///cam visiveis
+-                int CamCount = 0; bool first = false; List<int> rem = new List<int>(); int firstI = 0;
+-                for (int i = cam.Count - 1; i >= 0; i--) { //procura 1 cam On nao "" e conta para baixo
+-                    if (cam[i].On) {
+-                        if (cam[i].Text != "" && !first) { first = true; firstI = i; }
+-                        if (first) {
+-                            CamCount++;
+-                        }
++                List<Janela> vis = null;
++                int c = 1, r = 1;
++                for (int guard = 0; guard < 50; guard++) {
++                    // espacos vazios no fim da lista nao servem para nada
++                    while (cam.Count > 0 && string.IsNullOrEmpty(cam[cam.Count - 1].Text) && !cam[cam.Count - 1].Detached) {
++                        cam[cam.Count - 1].Shutdown();
++                        cam.RemoveAt(cam.Count - 1);
+                     }
+-                }
+-                if (first) {
+-                    for (int i = firstI + 1; i < cam.Count; i++) { //marca On vazias no fim para apagar (incl. a ultima)
+-                        if (cam[i].On && cam[i].Text == "") rem.Add(i);
+-                    }
+-                }
+-                ///strip Last Empty Cams;
+-                for (int i = rem.Count - 1; i >= 0; i--) {
+-                    cam[rem[i]].Shutdown();
+-                    cam.RemoveAt(rem[i]);
+-                }
+-
+-
+-                ///calcula com 16*9 divisao do rectangulo actual
+-                int fw = Math.Max(1, this.ClientSize.Width);
+-                int fh = Math.Max(1, this.ClientSize.Height);
+-                int dv = (int)(fw / fh);
+-                int dh = (int)(fh * (16f / 9f) / fw);
+-
+-
+-                int c = (int)(Math.Sqrt(CamCount) + .999);
+-                int r = (int)((double)CamCount / c + .999);
+-
+-                if (dh > 1) {
+-                    //balanca pelas diferencas 
+-                    c = (int)(Math.Sqrt((double)CamCount / dh) + .999);
+-                    r = (int)((double)CamCount / c + .999);
+-                }
+-                else
+-                    if (dv > 1) {
+-                    r = (int)(Math.Sqrt((double)CamCount / dv) + .999);
+-                    c = (int)((double)CamCount / r + .999);
++                    vis = cam.Where(x => x.On && !x.Detached).ToList();
++                    CalcGrid(vis.Count, out c, out r);
++                    if (!CollapseEmpty(vis, c, r)) break;        // apagou linha/coluna vazia: recalcula
+                 }
+ 
+-                if ((current_r != r || current_c != c) || force || nodispose) {
+-                    tableLayoutPanel1.SuspendLayout();
+-                    tableLayoutPanel1.Controls.Clear();
+-                    tableLayoutPanel1.ColumnStyles.Clear();
+-                    tableLayoutPanel1.RowStyles.Clear();
+-
++                bool changed = !vis.SequenceEqual(_shown);
++                if (current_r != r || current_c != c || force || nodispose || changed) {
++                    ClearGrid();
+                     tableLayoutPanel1.ColumnCount = c;
+                     tableLayoutPanel1.RowCount = r;
+-
+-                    tableLayoutPanel1.BackColor = SystemColors.Desktop;
+-                    tableLayoutPanel1.Name = "Painel";
+-                    //add rows and 
+-                    float pc = 0;
+-                    if (c != 0) pc = 100f / c;
+-                    for (int i = 0; i < c; i++) {
+-                        tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, pc));
+-                    }
+-                    float pr = 0;
+-                    if (r != 0) pr = 100f / r;
+-                    for (int i = 0; i < r; i++) {
+-                        tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, pr));
+-                    }
+-                    //tableLayoutPanel1.Size = new System.Drawing.Size(621, 355);
+-                    tableLayoutPanel1.TabIndex = 1;
+-                    tableLayoutPanel1.Dock = DockStyle.Fill;
+-
+-                    #region r*c
+-                    //fill cams
+-                    //int n = 0;
+-                    //for (int rr = 0; rr < r; rr++) {
+-                    //    for (int cc = 0; cc < c; cc++) {
+-                    //        int T = cam.Count;
+-                    //        if (n > T) { //add empty cam
+-                    //            cam.Insert(T + 1, new Janela());
+-                    //            JanelaDefaults(cam[T + 1], GrokCmd(""));
+-                    //        }
+-                    //        cam[n].Name = "videoView " + n; //name here case of moves - number is used to get position
+-                    //        if (cam[n].On) {
+-                    //            if (force & !nodispose) {
+-                    //                if (cam[n].MediaPlayer != null) {
+-                    //                    cam[n].MediaPlayer.Dispose();
+-                    //                    cam[n].MediaPlayer = null;
+-                    //                }
+-                    //            }
+-                    //            if (cam[n].MediaPlayer == null) {
+-                    //                cam[n].init(GrokCmd(cam[n].Text));
+-                    //                //cam[i].MediaPlayer.Title = i;
+-                    //                //cam[i].MediaPlayer.EncounteredError += delegate(object sender, EventArgs e) { MP_Error(sender, e, i); };
+-                    //            }
+-                    //            tableLayoutPanel1.Controls.Add(cam[n], cc, rr);
+-
+-                    //        }
+-                    //        cam[n].w = cc; //set coordenates for drag and drop
+-                    //        cam[n].h = rr;
+-                    //        n++;
+-
+-                    //    }
+-                    //}
+-                    #endregion
+-
+-                    int wc = 0; int wr = 0;int i_On = 0; int wi = 0;
+-                    for (int i = 0; i < cam.Count; i++) {
+-                        if (cam[i].On) {
+-                            if (force) {
+-                                cam[i].Shutdown();
+-                            }
+-                            if (cam[i].MediaPlayer == null) {
+-                                cam[i].init(GrokCmd(cam[i].Text));
+-                                //cam[i].MediaPlayer.Title = i;
+-                                //cam[i].MediaPlayer.EncounteredError += delegate(object sender, EventArgs e) { MP_Error(sender, e, i); };
+-                            }
+-                            tableLayoutPanel1.Controls.Add(cam[i], wc, wr);
+-                            cam[i].c = wc;
+-                            cam[i].r = wr;
+-                            wc++;
+-                            if (wc >= c) {
+-                                wc = 0; wr++;
+-                            }
+-                            i_On++;
+-                            wi=i;
++                    for (int i = 0; i < c; i++) tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / c));
++                    for (int i = 0; i < r; i++) tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / r));
++
++                    int k = 0;
++                    foreach (Janela j in vis) {
++                        try {
++                            if (force) j.Shutdown();
++                            if (j.MediaPlayer == null && !string.IsNullOrEmpty(j.Text)) j.init(GrokCmd(j.Text));
++                        }
++                        catch (Exception ex) {
++                            System.Diagnostics.Debug.WriteLine("init " + j.Host() + ": " + ex.Message);
+                         }
++                        tableLayoutPanel1.Controls.Add(j, k % c, k / c);
++                        j.c = k % c;      // coordenadas para trocar por arrasto
++                        j.r = k / c;
++                        k++;
+                     }
+-                    //fill last cam spots
+-                    for (int i = i_On; i < c * r; i++) {
+-                        cam.Insert(wi + 1, new Janela());
+-                        tableLayoutPanel1.Controls.Add(cam[wi + 1], wc, wr);
+-                        cam[wi + 1].c = wc;
+-                        cam[wi + 1].r = wr;
+-                        JanelaDefaults(cam[wi + 1], GrokCmd(nullVideo));                        
+-                        wi++;
+-                        wc++;
+-                        if (wc >= c) { wc = 0; wr++; }
++                    for (; k < c * r; k++) {
++                        Control f = NewFiller();
++                        _fillers.Add(f);
++                        tableLayoutPanel1.Controls.Add(f, k % c, k / c);
+                     }
+-                    tableLayoutPanel1.ResumeLayout(true);
++                    _shown = vis;
+                 }
+                 current_r = r;
+                 current_c = c;
+             }
+ 
+-            tableLayoutPanel1.PerformLayout();
+         }
+-    
+ 
+         public void LoadCams() {
+             Core.Initialize();
+@@ -347,6 +363,7 @@ namespace IPCams {
+         }
+ 
+         public void JanelaDefaults(Janela j, string url) {
++            if (string.IsNullOrEmpty(j.Name)) j.Name = Guid.NewGuid().ToString();   // nome unico desde o inicio
+             j.URL = url;
+             j.Location = new System.Drawing.Point(0, 0);
+             //cam[i].Name = "videoView " + i;
+@@ -365,7 +382,7 @@ namespace IPCams {
+             j.DragEnter += new System.Windows.Forms.DragEventHandler(this.videoView_DragEnter);
+             j.DragDrop += new System.Windows.Forms.DragEventHandler(this.videoView_DragDrop);
+ 
+-            if (url != nullVideo) j.ContextMenuStrip = contextMenuStrip1;
++            j.ContextMenuStrip = contextMenuStrip1;
+             int x = url.IndexOf(",");
+             if (x == -1) { //url sem virgula -> activa
+                 j.Text = url;
+@@ -375,6 +392,7 @@ namespace IPCams {
+                 j.Text = url.Substring(0,x);
+                 j.On = url.Substring(x+1)=="0"?false:true;
+             }
++            if (string.IsNullOrEmpty(j.Text)) j.BackColor = System.Drawing.Color.Black;   // espaco vazio
+ 
+         }
+ 
+diff --git a/Form1.cs b/Form1.cs
+index eec315c..757212a 100644
+--- a/Form1.cs
++++ b/Form1.cs
+@@ -38,6 +38,9 @@ namespace IPCams {
+         string titulo;
+         public Form1() {
+             InitializeComponent();
++            AddExtraMenuItems();
++            DetachedWindow.UndoRequested += Undo;      // Ctrl+Z numa janela solta
++            this.Shown += (s, e) => RestoreDetached();   // depois da grelha estar feita
+             Assembly assembly = typeof(LibVLC).Assembly;
+             Version ver = assembly.GetName().Version;
+ 
+@@ -60,31 +63,23 @@ namespace IPCams {
+         }
+ 
+         public void SetCamsMenu(int delta = 0) {
+-            if (camToolStripMenuItem.Count > 0) {
+-                // casp de rechamada tem de limpar o antigo
+-                for (int ii = 0; ii < cam.Count + (delta == -1 ? 1 : 0); ii++) {
+-                    try {
+-                        contextMenuStrip1.Items.Remove(camToolStripMenuItem[ii]);
+-                    }
+-                    catch { }
+-                }
+-                camToolStripMenuItem.Clear();
+-            }
++            // remove sempre todas as entradas antigas (a lista de camaras pode ter mudado de tamanho)
++            foreach (ToolStripMenuItem it in camToolStripMenuItem) contextMenuStrip1.Items.Remove(it);
++            camToolStripMenuItem.Clear();
+ 
+             for (int i = 0; i < cam.Count; i++) {
+-                
+-                camToolStripMenuItem.Add(new System.Windows.Forms.ToolStripMenuItem());
+-
+-                camToolStripMenuItem[i].Name = "moveDownToolStripMenuItem";
+-                camToolStripMenuItem[i].Size = new System.Drawing.Size(180, 22);
+-                camToolStripMenuItem[i].Text = CamItemText(i, cam[i]);
+-
+-                contextMenuStrip1.Items.Add(camToolStripMenuItem[i]);
++                if (string.IsNullOrEmpty(cam[i].Text)) continue;     // espacos vazios nao aparecem
++                ToolStripMenuItem it = new ToolStripMenuItem();
++                it.Name = "camToolStripMenuItem" + i;
++                it.Size = new System.Drawing.Size(180, 22);
++                it.Text = CamItemText(i, cam[i]);
++                it.Tag = cam[i];                                       // a camara, nao o numero (que muda)
++                camToolStripMenuItem.Add(it);
++                contextMenuStrip1.Items.Add(it);
+             }
+-
+         }
+         public static string CamItemText(int i, Janela j) {
+-            return "Camera " + (i + 1) + " " + (j.On ? "on" : "off") + "  " + GetDom(j.Text);
++            return "Camera " + (i + 1) + " " + (j.On ? "on" : "off") + (j.Detached ? " [detached]" : "") + "  " + GetDom(j.Text);
+         }
+ 
+         public static string GetDom(string text) {
+@@ -102,8 +97,8 @@ namespace IPCams {
+             string ip = cmd;
+   
+             int i = cmd.IndexOf("[");
+-            if (i > 0) {
+-                string mac = cmd.Substring(i + 1, cmd.IndexOf("]") - i - 1);
++            if (i > 0 && cmd.IndexOf("]", i) > i) {
++                string mac = cmd.Substring(i + 1, cmd.IndexOf("]", i) - i - 1);
+                 if (mac.IndexOf("-")<0 && mac.Length==12) {
+                     mac = mac.Insert(10, "-").Insert(8, "-").Insert(6, "-").Insert(4, "-").Insert(2, "-");
+                 }
+@@ -127,7 +122,8 @@ namespace IPCams {
+                     //}
+ 
+                 }
+-                 ip = cmd.Substring(0, cmd.IndexOf("[")) + ip + cmd.Substring(cmd.IndexOf("]") + 1);
++                 int f = cmd.IndexOf("]", i);
++                ip = cmd.Substring(0, i) + ip + cmd.Substring(f + 1);
+             }
+             return ip;
+         }
+@@ -143,7 +139,15 @@ namespace IPCams {
+             this.Size = Properties.Settings.Default.F1Size;
+         }
+ 
++        bool _closing = false;
++
+         private void Form1_Closing(object sender, FormClosingEventArgs e) {
++            SaveDetached();   // guarda posicao das janelas soltas antes de as fechar
++            Funcs.SaveCfg(cam);   // e a lista de camaras, antes de qualquer janela ser destruida
++            _closing = true;
++            foreach (Janela c in cam.ToArray()) {
++                if (c.DetachedForm != null) c.DetachedForm.Close();
++            }
+             Properties.Settings.Default.F1State = this.WindowState;
+             if (this.WindowState == FormWindowState.Normal) {
+                 // save location and size if the state is normal
+@@ -166,7 +170,7 @@ namespace IPCams {
+             if (FullScreen) return;
+             Janela j = (Janela)sender;
+             DragEventArgs me = (DragEventArgs)e;
+-            int i = cam.FindIndex(c => c.Name == j.Name);
++            int i = cam.IndexOf(j);
+             DragFrom = i;
+             Console.WriteLine("Entrou:" + i );
+             me.Effect = DragDropEffects.Move;
+@@ -176,7 +180,7 @@ namespace IPCams {
+             if (FullScreen) return;
+             Janela j = (Janela)sender;
+             DragEventArgs me = (DragEventArgs)e;
+-            int i = cam.FindIndex(c => c.Name == j.Name);
++            int i = cam.IndexOf(j);
+             Console.WriteLine("Entrou:" + DragFrom + " saiu:" + i);
+             DragFrom = i;
+         }
+@@ -189,7 +193,8 @@ namespace IPCams {
+ 
+             Janela j = (Janela)sender;
+             MouseEventArgs me = (MouseEventArgs)e;
+-            int i = cam.FindIndex(c => c.Name == j.Name);
++            int i = cam.IndexOf(j);
++            if (i < 0 || cam[i].MediaPlayer == null) return;   // espaco vazio ou camara sem player
+             MediaPlayer mp = cam[i].MediaPlayer;
+             uint n =0; uint w=0; uint h=0;           
+             mp.Size(n, ref w, ref h); //Tamanho real do video
+@@ -285,7 +290,23 @@ namespace IPCams {
+         Point currentPos;
+         int startJan=-1;
+ 
++        Point _downPos;   // onde o botao foi carregado (ecra) - para arrastar janelas soltas
++
+         private void videoView_MouseMove(object sender, System.Windows.Forms.MouseEventArgs e) {
++            Janela jm = (Janela)sender;
++            DetachedWindow dw = jm.DetachedForm as DetachedWindow;
++            if (jm.Detached && dw != null && e.Button == MouseButtons.None) {
++                jm.Cursor = DetachedWindow.CursorFor(dw.EdgeHit(Cursor.Position));   // mostra que se pode redimensionar
++                return;
++            }
++            if (jm.Detached && MouseDown && e.Button == MouseButtons.Left) {
++                Point p = Cursor.Position;
++                if (Math.Abs(p.X - _downPos.X) > 4 || Math.Abs(p.Y - _downPos.Y) > 4) {
++                    MouseDown = false;                       // nao e clique nem troca de camaras
++                    dw?.BeginDrag();
++                }
++                return;
++            }
+             if (FullScreen) return;
+             if (MouseDown) {
+                 this.Cursor = Cursors.SizeAll;
+@@ -294,9 +315,18 @@ namespace IPCams {
+         private void videoView_MouseUp(object sender, System.Windows.Forms.MouseEventArgs e) {
+             if (FullScreen) return;
+             this.Cursor = Cursors.Default;
++            bool wasDown = MouseDown;
+             MouseDown = false;
+             Janela j = (Janela)sender;
+-            int i = cam.FindIndex(c => c.Name == j.Name);
++            if (j.Detached) return;                          // janela solta: nao troca posicoes na grelha
++            int i = cam.IndexOf(j);
++            if (i < 0) return;                               // painel que ja nao esta na lista
++
++            // largou fora da janela principal -> solta a camara nesse sitio
++            if (wasDown && e.Button == MouseButtons.Left && i >= 0 && !this.Bounds.Contains(Cursor.Position)) {
++                DetachCam(i);                                // abre junto ao rato
++                return;
++            }
+ 
+             int dw = 0;
+             int dh = 0;
+@@ -311,28 +341,63 @@ namespace IPCams {
+             Console.WriteLine("dw:" + dw + " dh:" + dh);
+             Console.WriteLine("nw:" + nc + " nh:" + nr);
+             if (dw!=0 || dh!=0) { // mexeu
+-                //se dentro troca posicao 
+-                Janela store = new Janela();
+-                store = j; //bool found= false;   
++                List<CamState> before = Snapshot();
++                bool found = false;
+                 for (int n = 0;n < cam.Count; n++) {
+-                    if (cam[n].On == true & cam[n].c == nc & cam[n].r == nr) { 
+-                        //string name = cam[i].Name; //é preciso ?
++                    if (cam[n].On == true & !cam[n].Detached & cam[n].c == nc & cam[n].r == nr) {
++                        // troca com a camara (ou espaco vazio da lista) que esta nessa celula
++                        Janela store = j;
+                         cam[i] = cam[n];
+-                        //cam[i].Name = store.Name;
+                         cam[n] = store;
+-                        //cam[n].Name = name;
+-                        //found = true;
+-                        DoGrid(false,true);
++                        found = true;
+                         break;
+                     }
+                 }
+-                //if (!found) {
+-                //    cria cameras para mover
+-                //}
++                if (!found && nc >= 0 && nr >= 0 && nc < current_c && nr < current_r) {
++                    // largou num espaco vazio da grelha: vai para essa celula
++                    MoveToCell(j, nr * current_c + nc, true);
++                    found = true;
++                }
++                if (found) {
++                    PushUndo(before);
++                    DoGrid(false, true);
++                    SetCamsMenu();
++                    Funcs.SaveCfg(cam);
++                }
+             }
+         }
++
++        /// <summary>Espaco vazio guardado na lista (aparece preto, com menu; no cfg fica ",1").</summary>
++        Janela NewBlank() {
++            Janela b = new Janela();
++            JanelaDefaults(b, "");
++            return b;
++        }
++
++        /// <summary>
++        /// Poe a camara na celula k da grelha (k = linha * colunas + coluna), que esta vazia.
++        /// leaveBlank: o sitio de onde saiu fica vazio (as outras camaras nao mudam de lugar).
++        /// </summary>
++        void MoveToCell(Janela j, int k, bool leaveBlank) {
++            int oi = cam.IndexOf(j);
++            if (oi < 0) return;
++            if (leaveBlank) cam[oi] = NewBlank();
++            else cam.RemoveAt(oi);
++            // as celulas vazias da grelha estao todas depois da ultima camara visivel:
++            // acrescenta espacos vazios ate chegar a celula k
++            int vis = cam.Count(x => x.On && !x.Detached);
++            while (vis < k) { cam.Add(NewBlank()); vis++; }
++            cam.Add(j);
++        }
+         private void videoView_MouseDown(object sender, System.Windows.Forms.MouseEventArgs e) {
+-            if (FullScreen) return;
++            _downPos = Cursor.Position;
++            Janela jd = (Janela)sender;
++            if (jd.Detached && e.Button == MouseButtons.Left &&
++                jd.DetachedForm is DetachedWindow dwin && dwin.TryBeginResize(Cursor.Position)) {
++                MouseDown = false;                           // a redimensionar, nao e clique
++                return;
++            }
++            if (FullScreen && !jd.Detached) return;
+             MouseDown = true;
+             //currentPos = e.Location;
+ 
+@@ -366,12 +431,18 @@ namespace IPCams {
+ 
+         private void videoView_MouseDoubleClick(object sender, System.Windows.Forms.MouseEventArgs e) {
+             //_mediaPlayer1.SetAudioTrack(1);
++            Janela jd = (Janela)sender;
++            if (jd.Detached && jd.DetachedForm != null) {   // janela solta: maximiza / restaura
++                var f = jd.DetachedForm;
++                f.WindowState = f.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
++                return;
++            }
+             FullScreen = !FullScreen;
+             if (FullScreen) {
+                 MouseEventArgs me = (MouseEventArgs)e;
+ 
+                 Janela j = (Janela)sender;
+-                int i = cam.FindIndex(c => c.Name == j.Name);
++                int i = cam.IndexOf(j);
+                 //int i = Convert.ToInt32(camera.Substring(camera.IndexOf(" ") + 1));
+                 DoGrid(false,false, i);
+                 //mete este em modo de sobreposicao
+@@ -385,7 +456,8 @@ namespace IPCams {
+             MouseEventArgs me = (MouseEventArgs)e;
+ 
+             Janela j = (Janela)sender;
+-            int i = cam.FindIndex(c => c.Name == j.Name);
++            int i = cam.IndexOf(j);
++            if (i < 0) return;                               // painel que ja nao esta na lista
+             startJan = i;
+             MediaPlayer mp = cam[i].MediaPlayer;
+             if (mp==null) return;
+@@ -456,11 +528,32 @@ namespace IPCams {
+ 
+         private void ContextMenuStrip_click(object sender, ToolStripItemClickedEventArgs e) {
+             ContextMenuStrip cm = (ContextMenuStrip)sender;
+-            string camera = cm.SourceControl.Name;
+-            int i = cam.FindIndex(c => c.Name == camera);
++            Janela src = cm.SourceControl as Janela;
++            int i = src != null ? cam.IndexOf(src) : -1;           // pela propria janela, nao pelo nome
+ 
+             contextMenuStrip1.Hide();
+-            if (FullScreen) return;
++            if (FullScreen) {                     // ecra inteiro: sai primeiro, depois executa o comando
++                FullScreen = false;
++                DoGrid();
++            }
++
++            // lista de camaras (on/off): cada entrada guarda a sua camara no Tag
++            if (e.ClickedItem.Tag is Janela tc) {
++                if (!cam.Contains(tc)) { SetCamsMenu(); return; }
++                PushUndo();
++                _colsOverride = 0;
++                if (tc.On) ReattachCam(tc);
++                tc.On = !tc.On;
++                if (!tc.On) tc.Shutdown();                           // ao ligar, o DoGrid faz o init
++                DoGrid(false, true);
++                SetCamsMenu();
++                Funcs.SaveCfg(cam);
++                return;
++            }
++
++            // os restantes comandos (menos Add Cam / Restart All) precisam de uma camara valida
++            string cmd = e.ClickedItem.Text;
++            if ((i < 0 || i >= cam.Count) && cmd != "Add Cam" && cmd != "Restart All") return;
+             //camToolStripMenuItem[i].BackColor = Color.Brown;
+ 
+ 
+@@ -471,8 +564,11 @@ namespace IPCams {
+                 if (Tools.Funcs.ShowDialog(ref camRstp, "Add Camera") == DialogResult.OK) {
+                     camRstp = (camRstp ?? "").Trim();
+                     if (camRstp == "" || camRstp == "rtsp://") break;   // nada escrito
++                    PushUndo();
++                    _colsOverride = 0;                     // n. de camaras mudou: grelha automatica
+                     Janela nova = new Janela();
+-                    cam.Insert(i + 1, nova);
++                    if (i >= 0) cam.Insert(i + 1, nova);   // a seguir a camara clicada
++                    else cam.Add(nova);                    // espaco vazio: no fim (primeiro espaco livre)
+                     // guarda o texto original (com [mac]); o GrokCmd e feito no init pelo DoGrid
+                     JanelaDefaults(nova, camRstp);
+                     DoGrid(false, true);   // reconstroi a grelha sem reiniciar as outras camaras
+@@ -483,23 +579,33 @@ namespace IPCams {
+             case "Del Cam":
+                 camRstp = "Delete Cam[" + cam[i].Text +  "] ? ";
+                 if (Tools.Funcs.ShowDialog(ref camRstp, "Atention", false)==DialogResult.OK) {
++                    PushUndo();
++                    _colsOverride = 0;
++                    ReattachCam(cam[i]);
+                     cam[i].Shutdown();
+-                    cam.Remove(cam[i]);
++                    cam.RemoveAt(i);
+                     DoGrid(false, true);   // nao reinicia as outras camaras
+                     SetCamsMenu();
++                    Funcs.SaveCfg(cam);
+                 }
+             break;
+             case "Edit Cam":
+                 camRstp = cam[i].Text;
+                 if (Tools.Funcs.ShowDialog(ref camRstp, "Edit") == DialogResult.OK) {
+-                    cam[i].Text = camRstp;
+-                    cam[i].Restart(GrokCmd(camRstp));
++                    PushUndo();
++                    cam[i].Text = camRstp.Trim();
++                    cam[i].Restart(GrokCmd(cam[i].Text));
++                    SetCamsMenu();
+                     //DoGrid(true);
+                     Tools.Funcs.SaveCfg(cam);
+                 }
+                 break;
+             case "Move Up":
+-                cam[i].MediaPlayer.EnableHardwareDecoding = true;
++                // usado como "HW decoding ON": so tem efeito ao reiniciar o stream
++                if (cam[i].MediaPlayer != null) {
++                    cam[i].MediaPlayer.EnableHardwareDecoding = true;
++                    cam[i].Restart();
++                }
+                 //if (i > 0) {
+                 //    Janela store = new Janela();
+                 //    store = cam[i];
+@@ -521,7 +627,11 @@ namespace IPCams {
+                 //}
+             break;
+             case "Move Down":
+-                cam[i].MediaPlayer.EnableHardwareDecoding = false;
++                // usado como "HW decoding OFF": so tem efeito ao reiniciar o stream
++                if (cam[i].MediaPlayer != null) {
++                    cam[i].MediaPlayer.EnableHardwareDecoding = false;
++                    cam[i].Restart();
++                }
+ 
+                 //if (i < cam.Count - 1) {
+                 //    Janela store = new Janela();
+@@ -563,30 +673,267 @@ namespace IPCams {
+             case "Restart":
+                 cam[i].Restart(GrokCmd(cam[i].Text));
+                 break;
++            case "Detach":
++                DetachCam(i);
++                break;
++            case "Attach":
++                ReattachCam(cam[i]);
++                break;
++            case "HW On/Off":
++                if (cam[i].MediaPlayer != null) {
++                    cam[i].MediaPlayer.EnableHardwareDecoding = !cam[i].MediaPlayer.EnableHardwareDecoding;
++                    cam[i].Restart();   // so tem efeito ao reiniciar o stream
++                }
++                break;
+             case "Off":
++                PushUndo();
++                _colsOverride = 0;
++                ReattachCam(cam[i]);
+                 cam[i].On = false;
+-                if (cam[i].Text == "") {
+-                    cam[i].Shutdown();
+-                    cam.RemoveAt(i);
+-                    DoGrid(false, true);
+-                    SetCamsMenu();
++                cam[i].Shutdown();                      // camara desligada deixa de receber o stream
++                if (cam[i].Text == "") cam.RemoveAt(i); // espaco vazio desligado: desaparece
++                DoGrid(false, true);
++                SetCamsMenu();
++                Funcs.SaveCfg(cam);
++                break;
++            default:
++                break;
++            }
++        }
++
++        // ---------------------------------------------------------------------
++        // Janelas soltas (Detach / Attach)
++        // ---------------------------------------------------------------------
++        ToolStripMenuItem detachToolStripMenuItem;
++        ToolStripMenuItem hwToolStripMenuItem;
++
++        void AddExtraMenuItems() {
++            detachToolStripMenuItem = new ToolStripMenuItem("Detach");
++            hwToolStripMenuItem = new ToolStripMenuItem("HW On/Off");
++            int pos = contextMenuStrip1.Items.IndexOf(toolStripMenuItem1);          // a seguir a "Off"
++            contextMenuStrip1.Items.Insert(pos + 1, detachToolStripMenuItem);
++            pos = contextMenuStrip1.Items.IndexOf(muteToolStripMenuItem);           // a seguir a "Mute/UnMute"
++            contextMenuStrip1.Items.Insert(pos + 1, hwToolStripMenuItem);
++            contextMenuStrip1.Opening += (s, e) => {
++                SetCamsMenu();                                       // sempre atualizada
++                Janela j = contextMenuStrip1.SourceControl as Janela;
++                bool isCam = j != null && cam.Contains(j);           // clicou numa camara (ou espaco vazio da lista)
++                bool hasUrl = isCam && !string.IsNullOrEmpty(j.Text);
++                detachToolStripMenuItem.Text = (j != null && j.Detached) ? "Attach" : "Detach";
++
++                // sempre disponiveis: Add Cam, Restart All, lista de camaras (ligar/desligar)
++                addCamToolStripMenuItem.Enabled = true;
++                toolStripMenuItem2.Enabled = true;                   // Restart All
++                // precisam de uma camara
++                remCamToolStripMenuItem.Enabled = isCam;             // Del Cam
++                editCamToolStripMenuItem.Enabled = isCam;            // Edit Cam (num espaco vazio da lista: por URL)
++                toolStripMenuItem1.Enabled = isCam;                  // Off
++                restartToolStripMenuItem.Enabled = hasUrl;
++                muteToolStripMenuItem.Enabled = hasUrl;
++                detachToolStripMenuItem.Enabled = hasUrl;
++                hwToolStripMenuItem.Enabled = hasUrl;
++            };
++        }
++
++        /// <summary>Tira a camara da grelha para uma janela propria (o stream continua, nao reinicia).</summary>
++        /// <param name="bounds">posicao/tamanho a usar (Rectangle.Empty = junto ao rato)</param>
++        void DetachCam(int i, Rectangle bounds = default(Rectangle), bool maximized = false) {
++            if (i < 0 || i >= cam.Count) return;
++            Janela j = cam[i];
++            if (j.Detached) { j.DetachedForm?.Activate(); return; }
++            if (string.IsNullOrEmpty(j.Text)) return;          // janela vazia de enchimento
++
++            Size sz = (j.Width > 200 && j.Height > 120) ? j.Size : new Size(640, 360);
++            DetachedWindow f = new DetachedWindow();
++            f.Text = "IPCams - Camera " + (i + 1) + "  " + GetDom(j.Text);   // so na barra de tarefas / Alt+Tab
++            f.Icon = this.Icon;
++            f.StartPosition = FormStartPosition.Manual;
++            f.ClientSize = new Size(sz.Width + 2 * DetachedWindow.Border, sz.Height + 2 * DetachedWindow.Border);
++            if (bounds.Width > 50 && bounds.Height > 50) {
++                f.Bounds = bounds;                              // ultima posicao guardada
++            }
++            else {
++                Point p = Cursor.Position;
++                f.Location = new Point(Math.Max(0, p.X - sz.Width / 2), Math.Max(0, p.Y - 20));
++            }
++            if (maximized) f.WindowState = FormWindowState.Maximized;
++
++            j.Detached = true;
++            j.DetachedForm = f;
++            tableLayoutPanel1.Controls.Remove(j);
++            f.Controls.Add(j);                                  // Dock = Fill
++            f.FormClosing += (s, e) => OnDetachedClosing(j);
++            f.MovedByUser += (s, e) => BeginInvoke(new Action(() => OnDetachedMoved(j)));
++            f.Show();
++            if (j.On && j.MediaPlayer == null) j.init(GrokCmd(j.Text));   // ex. ao reabrir no arranque
++
++            DoGrid(false, true);                                // reorganiza a grelha sem esta camara
++            SetCamsMenu();
++        }
++
++        /// <summary>Volta a por a camara na grelha (fecha a janela solta).</summary>
++        void ReattachCam(Janela j) {
++            if (j == null || !j.Detached || j.DetachedForm == null) return;
++            j.DetachedForm.Close();                             // -> OnDetachedClosing
++        }
++
++        /// <summary>
++        /// Janela solta largada por cima da grelha: volta para a grelha no sitio onde foi largada.
++        /// </summary>
++        void OnDetachedMoved(Janela j) {
++            if (_closing || !j.Detached || !Visible || WindowState == FormWindowState.Minimized) return;
++            Point p = Cursor.Position;
++            Rectangle grid = tableLayoutPanel1.RectangleToScreen(tableLayoutPanel1.ClientRectangle);
++            if (!grid.Contains(p)) return;                      // largada fora da janela principal: fica solta
++            PushUndo();
++
++            Control under = tableLayoutPanel1.GetChildAtPoint(tableLayoutPanel1.PointToClient(p));
++            Janela target = under as Janela;
++            if (target == null && under != null && _fillers.Contains(under)) {
++                // espaco vazio: vai exatamente para essa celula
++                TableLayoutPanelCellPosition pos = tableLayoutPanel1.GetPositionFromControl(under);
++                MoveToCell(j, pos.Row * Math.Max(1, current_c) + pos.Column, false);
++            }
++            else if (target != null && target != j) {
++                cam.Remove(j);
++                int ti = cam.IndexOf(target);
++                if (ti >= 0) {
++                    if (string.IsNullOrEmpty(target.Text)) {    // espaco vazio: ocupa-o
++                        cam.RemoveAt(ti);
++                        target.Shutdown();
++                    }
++                    cam.Insert(ti, j);                          // fica nesta posicao; as outras andam uma casa
+                 }
+                 else {
+-                    cam[i].Shutdown();   // camara desligada deixa de receber o stream
+-                    camToolStripMenuItem[i].Text = CamItemText(i, cam[i]);
+-                    DoGrid(false, true);
++                    // painel ja fora da lista (enchimento antigo): fica a seguir a ultima camara visivel
++                    int last = cam.FindLastIndex(c => c.On && !c.Detached && !string.IsNullOrEmpty(c.Text));
++                    cam.Insert(last + 1, j);
+                 }
+-                break;
+-            default:
+-                if (e.ClickedItem.Text.Substring(0,6)=="Camera") {
+-                    int c = Convert.ToInt16(e.ClickedItem.Text.Substring(6, 3))-1;
+-                    cam[c].On = !cam[c].On;
+-                    if (!cam[c].On) cam[c].Shutdown();   // ao ligar, o DoGrid faz o init
+-                    camToolStripMenuItem[c].Text = CamItemText(c, cam[c]);
+-                    DoGrid(false, true);
++            }
++            ReattachCam(j);                                     // -> OnDetachedClosing -> DoGrid
++            Funcs.SaveCfg(cam);
++        }
++
++        void OnDetachedClosing(Janela j) {
++            Form f = j.DetachedForm;
++            j.Detached = false;
++            j.DetachedForm = null;
++            j.Cursor = Cursors.Default;
++            f?.Controls.Remove(j);                              // impede que o Close faca Dispose da camara
++            if (_closing || IsDisposed) return;                 // app a fechar: nao refazer a grelha
++            DoGrid(false, true);
++            SetCamsMenu();
++        }
++
++        // ---- lembrar janelas soltas entre arranques: IPCams.win.cfg ----
++        // cada linha: x|y|largura|altura|max ou normal|texto da camara (URL)
++        const string WinCfg = "IPCams.win.cfg";
++
++        void SaveDetached() {
++            try {
++                var lines = new List<string>();
++                foreach (Janela c in cam) {
++                    if (!c.Detached || c.DetachedForm == null) continue;
++                    Form f = c.DetachedForm;
++                    Rectangle b = f.WindowState == FormWindowState.Normal ? f.Bounds : f.RestoreBounds;
++                    string st = f.WindowState == FormWindowState.Maximized ? "max" : "normal";
++                    lines.Add(b.X + "|" + b.Y + "|" + b.Width + "|" + b.Height + "|" + st + "|" + c.Text);
+                 }
+-                break;
++                System.IO.File.WriteAllLines(WinCfg, lines);
+             }
++            catch (Exception ex) {
++                Debug.WriteLine("SaveDetached: " + ex.Message);
++            }
++        }
++
++        void RestoreDetached() {
++            if (!System.IO.File.Exists(WinCfg)) return;
++            string[] lines;
++            try { lines = System.IO.File.ReadAllLines(WinCfg); }
++            catch { return; }
++
++            foreach (string line in lines) {
++                string[] p = line.Split(new[] { '|' }, 6);
++                if (p.Length < 6) continue;
++                int x, y, w, h;
++                if (!int.TryParse(p[0], out x) || !int.TryParse(p[1], out y) ||
++                    !int.TryParse(p[2], out w) || !int.TryParse(p[3], out h)) continue;
++
++                string text = p[5];
++                int i = cam.FindIndex(c => c.Text == text && c.On && !c.Detached);
++                if (i < 0) continue;                            // camara apagada, desligada ou editada
++
++                Rectangle b = new Rectangle(x, y, w, h);
++                // monitor desligado/mudado: nao abrir fora do ecra
++                if (!Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(b))) b = Rectangle.Empty;
++                DetachCam(i, b, p[4] == "max");
++            }
++        }
++
++        // ---------------------------------------------------------------------
++        // Ctrl+Z: desfazer a ultima alteracao a lista / grelha de camaras
++        // ---------------------------------------------------------------------
++        class CamState {
++            public Janela J;
++            public string Text;
++            public bool On;
++        }
++        class UndoStep {
++            public List<CamState> Cams;
++            public int Cols;
++        }
++        readonly List<UndoStep> _undo = new List<UndoStep>();
++        const int MaxUndo = 30;
++
++        List<CamState> Snapshot() {
++            return cam.Select(c => new CamState { J = c, Text = c.Text, On = c.On }).ToList();
++        }
++
++        void PushUndo(List<CamState> snap = null) {
++            _undo.Add(new UndoStep { Cams = snap ?? Snapshot(), Cols = _colsOverride });
++            if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
++        }
++
++        void Undo() {
++            if (FullScreen) { FullScreen = false; DoGrid(); }
++            if (_undo.Count == 0) { System.Media.SystemSounds.Beep.Play(); return; }
++            UndoStep step = _undo[_undo.Count - 1];
++            _undo.RemoveAt(_undo.Count - 1);
++
++            // camaras que nao existiam nesse momento: fecham
++            var keep = new HashSet<Janela>(step.Cams.Select(s => s.J));
++            foreach (Janela c in cam.ToArray()) {
++                if (keep.Contains(c)) continue;
++                ReattachCam(c);
++                c.Shutdown();
++            }
++
++            cam.Clear();
++            foreach (CamState s in step.Cams) {
++                Janela j = s.J;
++                bool textChanged = j.Text != s.Text;
++                j.Text = s.Text;
++                if (!s.On && j.On) {                 // estava desligada
++                    ReattachCam(j);
++                    j.On = false;
++                    j.Shutdown();
++                }
++                else {
++                    j.On = s.On;                     // ligada: o DoGrid faz o init se for preciso
++                }
++                if (textChanged && j.MediaPlayer != null) j.Restart(GrokCmd(j.Text));
++                cam.Add(j);
++            }
++            _colsOverride = step.Cols;
++
++            DoGrid(false, true);
++            SetCamsMenu();
++            Funcs.SaveCfg(cam);
++        }
++
++        protected override bool ProcessCmdKey(ref Message msg, Keys keyData) {
++            if (keyData == (Keys.Control | Keys.Z)) { Undo(); return true; }
++            return base.ProcessCmdKey(ref msg, keyData);
+         }
+ 
+         void AddCam(int i) {
+@@ -594,13 +941,10 @@ namespace IPCams {
+             string camRstp = exemplo;
+             if (Tools.Funcs.ShowDialog(ref camRstp, "Add Camera") == DialogResult.OK) {
+                 camRstp = (camRstp ?? "").Trim();
+-                if (camRstp == "" || camRstp == exemplo) {   // vazio ou exemplo sem alterar
+-                    if (i == -1) System.Environment.Exit(0);
+-                    return;
+-                }
++                if (camRstp == "" || camRstp == exemplo) return;   // vazio: arranca sem camaras (Add Cam no menu)
+                 Loadipcams.Add(camRstp);
+             }
+-            else if (i == -1) System.Environment.Exit(0);
++            // Cancel: arranca com a grelha vazia; botao direito -> Add Cam
+         }
+ 
+         int cnt = 0; int stp = 0;
+diff --git a/Janela.cs b/Janela.cs
+index ca2dc86..786eb4c 100644
+--- a/Janela.cs
++++ b/Janela.cs
+@@ -26,12 +26,15 @@ namespace IPCams {
+         public double s = 1;
+         public bool On = true;
+         public long Time = 0;
++        public bool Detached = false;                          // em janela propria (fora da grelha)
++        public System.Windows.Forms.Form DetachedForm = null;  // essa janela
+ 
+         public LibVLC _libvlc;          // aponta para a instancia partilhada
+         public MediaPlayer _mediaPlayer;
+ 
+         // ---- configuracao global ----
+-        public static int NetworkCachingMs = 300;   // buffer de rede (ms). Subir p/ 1000 em links fracos/VPN
++        public static int NetworkCachingMs = 1000;  // buffer de rede (ms). 1000 = default do VLC; baixar so em LAN estavel
++        public static bool HardwareDecoding = true; // desligar se houver tremura/verde com muitas camaras (GPU)
+         public static bool RtspOverTcp = true;      // TCP evita imagem cinzenta/perdas via VPN/NAT
+         public static int WatchdogSeconds = 10;     // de quanto em quanto tempo verifica se congelou
+         private const int MinReconnectMs = 2000;
+@@ -62,6 +65,7 @@ namespace IPCams {
+         private System.Windows.Forms.Timer _watchdog;
+         private int _reconnectDelayMs = MinReconnectMs;
+         private long _lastTime = -1;
++        private int _frozenTicks = 0;
+         private volatile bool _disposing;
+         private string _status = "";   // texto desenhado no painel enquanto nao ha video
+         // serializa todas as chamadas nativas ao VLC deste painel (Stop/Play/Dispose)
+@@ -77,7 +81,7 @@ namespace IPCams {
+ 
+             _libvlc = SharedLibVLC;
+             _mediaPlayer = new MediaPlayer(_libvlc);
+-            _mediaPlayer.EnableHardwareDecoding = true;
++            _mediaPlayer.EnableHardwareDecoding = HardwareDecoding;
+             _mediaPlayer.AspectRatio = "16:9";
+             _mediaPlayer.EnableMouseInput = false;   // deixa os cliques chegarem ao WinForms
+             _mediaPlayer.EnableKeyInput = false;
+@@ -152,6 +156,7 @@ namespace IPCams {
+             var old = _media;
+             _media = media;
+             _lastTime = -1;
++            _frozenTicks = 0;
+ 
+             // Stop/Play podem bloquear -> fora da thread de UI
+             ThreadPool.QueueUserWorkItem(_ => {
+@@ -215,8 +220,24 @@ namespace IPCams {
+ 
+             switch (mp.State) {
+                 case VLCState.Playing:
+-                    long t = mp.Time;
+-                    if (_lastTime >= 0 && t == _lastTime) ScheduleReconnect("Imagem parada");
++                    // conta imagens mostradas (o relogio mp.Time nao avanca em algumas camaras -> falsos alarmes)
++                    long frames = -1;
++                    if (Monitor.TryEnter(_vlcLock)) {      // nao bloquear a UI se houver Stop/Play a decorrer
++                        try {
++                            var m = _media;
++                            if (m != null && m.NativeReference != IntPtr.Zero) frames = m.Statistics.DisplayedPictures;
++                        }
++                        catch { }
++                        finally { Monitor.Exit(_vlcLock); }
++                    }
++                    else return;
++                    long t = frames > 0 ? frames : mp.Time;
++                    if (_lastTime >= 0 && t == _lastTime) {
++                        _frozenTicks++;
++                        Debug.WriteLine("Parado? " + SafeUrl() + " (" + _frozenTicks + ")");
++                        if (_frozenTicks >= 2) ScheduleReconnect("Imagem parada");   // ~2 x WatchdogSeconds sem imagens novas
++                    }
++                    else _frozenTicks = 0;
+                     _lastTime = t;
+                     break;
+                 case VLCState.Error:
+diff --git a/Tools.cs b/Tools.cs
+index 482d47e..045b96b 100644
+--- a/Tools.cs
++++ b/Tools.cs
+@@ -112,6 +112,9 @@ namespace Tools {
+                 }
+                 File.WriteAllLines("IPCams.cfg",lines);
+             }
++            else {
++                File.WriteAllText("IPCams.cfg", "");   // apagou todas: guarda a lista vazia
++            }
+         }
+     }
+ 

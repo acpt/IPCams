@@ -1,0 +1,417 @@
+﻿using System;
+using System.Collections.Generic;
+//using System.Collections.Generic;
+//using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+//using System.Text;
+//using System.Threading.Tasks;
+using System.Windows.Forms;
+using LibVLCSharp.Shared;
+//using Tools;
+//using System.Threading;
+
+namespace IPCams {
+    partial class Form1 {
+        /// <summary>
+        /// Required designer variable.
+        /// </summary>
+        private System.ComponentModel.IContainer components = null;
+
+        /// <summary>
+        /// Clean up any resources being used.
+        /// </summary>
+        /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
+        protected override void Dispose(bool disposing) {
+            if (disposing && (components != null)) {
+                components.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        #region Windows Form Designer generated code
+
+        /// <summary>
+        /// Required method for Designer support - do not modify
+        /// the contents of this method with the code editor.
+        /// </summary>
+        private void InitializeComponent() {
+            this.components = new System.ComponentModel.Container();
+            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Form1));
+            this.tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
+            this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
+            this.toolStripMenuItem2 = new System.Windows.Forms.ToolStripMenuItem();
+            this.restartToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.toolStripMenuItem1 = new System.Windows.Forms.ToolStripMenuItem();
+            this.toolStripSeparator3 = new System.Windows.Forms.ToolStripSeparator();
+            this.addCamToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.remCamToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.editCamToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
+            this.muteToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.toolStripSeparator4 = new System.Windows.Forms.ToolStripSeparator();
+            this.contextMenuStrip1.SuspendLayout();
+            this.SuspendLayout();
+            // 
+            // tableLayoutPanel1
+            // 
+            this.tableLayoutPanel1.AllowDrop = true;
+            this.tableLayoutPanel1.BackColor = System.Drawing.Color.Black;
+            this.tableLayoutPanel1.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
+            this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 782F));
+            this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.tableLayoutPanel1.ForeColor = System.Drawing.Color.Black;
+            this.tableLayoutPanel1.Location = new System.Drawing.Point(0, 0);
+            this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
+            this.tableLayoutPanel1.Name = "tableLayoutPanel1";
+            this.tableLayoutPanel1.Size = new System.Drawing.Size(782, 481);
+            this.tableLayoutPanel1.TabIndex = 5;
+            // 
+            // contextMenuStrip1
+            // 
+            this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.toolStripMenuItem2,
+            this.restartToolStripMenuItem,
+            this.toolStripMenuItem1,
+            this.toolStripSeparator3,
+            this.addCamToolStripMenuItem,
+            this.remCamToolStripMenuItem,
+            this.editCamToolStripMenuItem,
+            this.toolStripSeparator1,
+            this.muteToolStripMenuItem,
+            this.toolStripSeparator4});
+            this.contextMenuStrip1.Name = "contextMenuStrip1";
+            this.contextMenuStrip1.Size = new System.Drawing.Size(151, 176);
+            this.contextMenuStrip1.ItemClicked += new System.Windows.Forms.ToolStripItemClickedEventHandler(this.ContextMenuStrip_click);
+            // 
+            // toolStripMenuItem2
+            // 
+            this.toolStripMenuItem2.Name = "toolStripMenuItem2";
+            this.toolStripMenuItem2.Size = new System.Drawing.Size(150, 22);
+            this.toolStripMenuItem2.Text = "Restart All";
+            // 
+            // restartToolStripMenuItem
+            // 
+            this.restartToolStripMenuItem.Name = "restartToolStripMenuItem";
+            this.restartToolStripMenuItem.Size = new System.Drawing.Size(150, 22);
+            this.restartToolStripMenuItem.Text = "Restart";
+            // 
+            // toolStripMenuItem1
+            // 
+            this.toolStripMenuItem1.Name = "toolStripMenuItem1";
+            this.toolStripMenuItem1.Size = new System.Drawing.Size(150, 22);
+            this.toolStripMenuItem1.Text = "Off";
+            // 
+            // toolStripSeparator3
+            // 
+            this.toolStripSeparator3.Name = "toolStripSeparator3";
+            this.toolStripSeparator3.Size = new System.Drawing.Size(147, 6);
+            // 
+            // addCamToolStripMenuItem
+            // 
+            this.addCamToolStripMenuItem.Name = "addCamToolStripMenuItem";
+            this.addCamToolStripMenuItem.Size = new System.Drawing.Size(150, 22);
+            this.addCamToolStripMenuItem.Text = "Add Cam";
+            // 
+            // remCamToolStripMenuItem
+            // 
+            this.remCamToolStripMenuItem.Name = "remCamToolStripMenuItem";
+            this.remCamToolStripMenuItem.Size = new System.Drawing.Size(150, 22);
+            this.remCamToolStripMenuItem.Text = "Del Cam";
+            // 
+            // editCamToolStripMenuItem
+            // 
+            this.editCamToolStripMenuItem.Name = "editCamToolStripMenuItem";
+            this.editCamToolStripMenuItem.Size = new System.Drawing.Size(150, 22);
+            this.editCamToolStripMenuItem.Text = "Edit Cam";
+            // 
+            // toolStripSeparator1
+            // 
+            this.toolStripSeparator1.Name = "toolStripSeparator1";
+            this.toolStripSeparator1.Size = new System.Drawing.Size(147, 6);
+            // 
+            // muteToolStripMenuItem
+            // 
+            this.muteToolStripMenuItem.Name = "muteToolStripMenuItem";
+            this.muteToolStripMenuItem.Size = new System.Drawing.Size(150, 22);
+            this.muteToolStripMenuItem.Text = "Mute/UnMute";
+            // 
+            // toolStripSeparator4
+            // 
+            this.toolStripSeparator4.Name = "toolStripSeparator4";
+            this.toolStripSeparator4.Size = new System.Drawing.Size(147, 6);
+            // 
+            // Form1
+            // 
+            this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            this.AutoValidate = System.Windows.Forms.AutoValidate.EnableAllowFocusChange;
+            this.BackColor = System.Drawing.SystemColors.GrayText;
+            this.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
+            this.ClientSize = new System.Drawing.Size(782, 481);
+            this.Controls.Add(this.tableLayoutPanel1);
+            this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
+            this.Name = "Form1";
+            this.SizeGripStyle = System.Windows.Forms.SizeGripStyle.Show;
+            this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.Form1_Closing);
+            this.FormClosed += new System.Windows.Forms.FormClosedEventHandler(this.Form1_FormClosed);
+            this.Load += new System.EventHandler(this.Form1_Load);
+            this.Resize += new System.EventHandler(this.Form1_Resize);
+            this.contextMenuStrip1.ResumeLayout(false);
+            this.ResumeLayout(false);
+
+        }
+        private System.Windows.Forms.TableLayoutPanel tableLayoutPanel1;
+
+        #endregion
+
+
+        int current_c = 0;
+        int current_r = 0;
+        /// <summary>Deixa sempre 1 espaco livre na grelha (para Add Cam / largar janelas soltas).</summary>
+        public static bool KeepFreeSpot = true;
+        /// <summary>0 = n. de colunas automatico; maior que 0 depois de apagar uma coluna vazia.</summary>
+        int _colsOverride = 0;
+
+        /// <summary>Linhas e colunas para n camaras visiveis (16:9 pela forma da janela).</summary>
+        void CalcGrid(int n, out int c, out int r) {
+            int CamCount = Math.Max(1, n + (KeepFreeSpot ? 1 : 0));   // +1 espaco livre
+            if (_colsOverride > 0) {
+                c = _colsOverride;
+                r = Math.Max(1, (CamCount + c - 1) / c);
+                return;
+            }
+            int fw = Math.Max(1, this.ClientSize.Width);
+            int fh = Math.Max(1, this.ClientSize.Height);
+            int dv = (int)(fw / fh);
+            int dh = (int)(fh * (16f / 9f) / fw);
+            c = (int)(Math.Sqrt(CamCount) + .999);
+            r = (int)((double)CamCount / c + .999);
+            if (dh > 1) {
+                c = (int)(Math.Sqrt((double)CamCount / dh) + .999);
+                r = (int)((double)CamCount / c + .999);
+            }
+            else if (dv > 1) {
+                r = (int)(Math.Sqrt((double)CamCount / dv) + .999);
+                c = (int)((double)CamCount / r + .999);
+            }
+            c = Math.Max(1, c); r = Math.Max(1, r);
+        }
+
+        static bool IsBlankAt(List<Janela> vis, int k) {
+            return k < vis.Count && string.IsNullOrEmpty(vis[k].Text);
+        }
+        static bool IsEmptyAt(List<Janela> vis, int k) {
+            return k >= vis.Count || string.IsNullOrEmpty(vis[k].Text);   // espaco livre ou espaco vazio da lista
+        }
+
+        /// <summary>
+        /// Se houver uma linha ou coluna so com espacos vazios (com pelo menos um espaco vazio da lista,
+        /// para nao apagar o espaco livre), apaga-a e devolve true.
+        /// </summary>
+        bool CollapseEmpty(List<Janela> vis, int c, int r) {
+            for (int row = 0; row < r; row++) {
+                bool empty = true, blank = false;
+                for (int col = 0; col < c && empty; col++) {
+                    int k = row * c + col;
+                    if (!IsEmptyAt(vis, k)) empty = false;
+                    else if (IsBlankAt(vis, k)) blank = true;
+                }
+                if (empty && blank) {
+                    for (int col = 0; col < c; col++) {
+                        int k = row * c + col;
+                        if (IsBlankAt(vis, k)) { vis[k].Shutdown(); cam.Remove(vis[k]); }
+                    }
+                    return true;
+                }
+            }
+            if (c > 1) {
+                for (int col = 0; col < c; col++) {
+                    bool empty = true, blank = false;
+                    for (int row = 0; row < r && empty; row++) {
+                        int k = row * c + col;
+                        if (!IsEmptyAt(vis, k)) empty = false;
+                        else if (IsBlankAt(vis, k)) blank = true;
+                    }
+                    if (empty && blank) {
+                        for (int row = 0; row < r; row++) {
+                            int k = row * c + col;
+                            if (IsBlankAt(vis, k)) { vis[k].Shutdown(); cam.Remove(vis[k]); }
+                        }
+                        _colsOverride = c - 1;   // uma coluna a menos: as camaras ficam nas mesmas linhas
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        List<Janela> _shown = new List<Janela>();       // camaras na grelha, pela ordem
+        List<Control> _fillers = new List<Control>();   // paineis vazios: so visuais, NAO estao na lista cam
+
+        /// <summary>Painel preto para os espacos vazios da grelha (com o menu do botao direito).</summary>
+        Control NewFiller() {
+            Panel p = new Panel();
+            p.BackColor = System.Drawing.Color.Black;
+            p.Dock = DockStyle.Fill;
+            p.Margin = new Padding(3);
+            p.ContextMenuStrip = contextMenuStrip1;
+            return p;
+        }
+
+        void ClearGrid() {
+            tableLayoutPanel1.Controls.Clear();
+            tableLayoutPanel1.ColumnStyles.Clear();
+            tableLayoutPanel1.RowStyles.Clear();
+            foreach (Control f in _fillers) f.Dispose();
+            _fillers.Clear();
+        }
+
+        /// <summary>
+        /// Monta a grelha com as camaras ligadas (On) e nao soltas, pela ordem da lista cam.
+        /// force: reinicia os players. nodispose: refaz a grelha mesmo sem mudar linhas/colunas.
+        /// fullWindow: mostra so essa camara (duplo clique).
+        /// </summary>
+        public void DoGrid(bool force=false, bool nodispose=true, int fullWindow=-1) {
+            tableLayoutPanel1.SuspendLayout();
+            try {
+                DoGridInner(force, nodispose, fullWindow);
+            }
+            catch (Exception ex) {
+                System.Diagnostics.Debug.WriteLine("DoGrid: " + ex);
+            }
+            finally {
+                // tem de ser sempre retomado; senao a grelha deixa de se atualizar ate reiniciar a app
+                tableLayoutPanel1.ResumeLayout(true);
+                tableLayoutPanel1.PerformLayout();
+                tableLayoutPanel1.Invalidate(true);
+            }
+        }
+
+        void DoGridInner(bool force, bool nodispose, int fullWindow) {
+            tableLayoutPanel1.BackColor = SystemColors.Desktop;
+            tableLayoutPanel1.Name = "Painel";
+            tableLayoutPanel1.Dock = DockStyle.Fill;
+            tableLayoutPanel1.ContextMenuStrip = contextMenuStrip1;   // menu tambem entre as celulas
+
+            if (fullWindow >= 0 && fullWindow < cam.Count) {
+                ClearGrid();
+                tableLayoutPanel1.ColumnCount = 1;
+                tableLayoutPanel1.RowCount = 1;
+                tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+                tableLayoutPanel1.Controls.Add(cam[fullWindow], 0, 0);
+                _shown = new List<Janela>();      // ao sair do ecra inteiro a grelha e refeita
+                current_c = 0; current_r = 0;
+            }
+            else {
+                List<Janela> vis = null;
+                int c = 1, r = 1;
+                for (int guard = 0; guard < 50; guard++) {
+                    // espacos vazios no fim da lista nao servem para nada
+                    while (cam.Count > 0 && string.IsNullOrEmpty(cam[cam.Count - 1].Text) && !cam[cam.Count - 1].Detached) {
+                        cam[cam.Count - 1].Shutdown();
+                        cam.RemoveAt(cam.Count - 1);
+                    }
+                    vis = cam.Where(x => x.On && !x.Detached).ToList();
+                    CalcGrid(vis.Count, out c, out r);
+                    if (!CollapseEmpty(vis, c, r)) break;        // apagou linha/coluna vazia: recalcula
+                }
+
+                bool changed = !vis.SequenceEqual(_shown);
+                if (current_r != r || current_c != c || force || nodispose || changed) {
+                    ClearGrid();
+                    tableLayoutPanel1.ColumnCount = c;
+                    tableLayoutPanel1.RowCount = r;
+                    for (int i = 0; i < c; i++) tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / c));
+                    for (int i = 0; i < r; i++) tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / r));
+
+                    int k = 0;
+                    foreach (Janela j in vis) {
+                        try {
+                            if (force) j.Shutdown();
+                            if (j.MediaPlayer == null && !string.IsNullOrEmpty(j.Text)) j.init(GrokCmd(j.Text));
+                        }
+                        catch (Exception ex) {
+                            System.Diagnostics.Debug.WriteLine("init " + j.Host() + ": " + ex.Message);
+                        }
+                        tableLayoutPanel1.Controls.Add(j, k % c, k / c);
+                        j.c = k % c;      // coordenadas para trocar por arrasto
+                        j.r = k / c;
+                        k++;
+                    }
+                    for (; k < c * r; k++) {
+                        Control f = NewFiller();
+                        _fillers.Add(f);
+                        tableLayoutPanel1.Controls.Add(f, k % c, k / c);
+                    }
+                    _shown = vis;
+                }
+                current_r = r;
+                current_c = c;
+            }
+
+        }
+
+        public void LoadCams() {
+            Core.Initialize();
+
+            for (int i = 0; i< Loadipcams.Count; i++) {                
+                cam.Add(new Janela());
+                JanelaDefaults(cam[i], Loadipcams[i]);
+            }
+        }
+
+        public void JanelaDefaults(Janela j, string url) {
+            if (string.IsNullOrEmpty(j.Name)) j.Name = Guid.NewGuid().ToString();   // nome unico desde o inicio
+            j.URL = url;
+            j.Location = new System.Drawing.Point(0, 0);
+            //cam[i].Name = "videoView " + i;
+            j.BackColor = System.Drawing.Color.Blue;
+            j.Size = new System.Drawing.Size(100, 100);
+            j.Dock = DockStyle.Fill;
+            j.TabIndex = 0;
+            //j.Click += new System.EventHandler(this.videoView_Click);
+            j.MouseWheel += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseWheel);
+            j.MouseClick += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseClick);
+            j.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseDoubleClick);
+            j.MouseDown += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseDown);
+            j.MouseUp += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseUp);
+            j.MouseMove += new System.Windows.Forms.MouseEventHandler(this.videoView_MouseMove);
+            j.AllowDrop = true;
+            j.DragEnter += new System.Windows.Forms.DragEventHandler(this.videoView_DragEnter);
+            j.DragDrop += new System.Windows.Forms.DragEventHandler(this.videoView_DragDrop);
+
+            j.ContextMenuStrip = contextMenuStrip1;
+            int x = url.IndexOf(",");
+            if (x == -1) { //url sem virgula -> activa
+                j.Text = url;
+                j.On = true;
+            }
+            else {
+                j.Text = url.Substring(0,x);
+                j.On = url.Substring(x+1)=="0"?false:true;
+            }
+            if (string.IsNullOrEmpty(j.Text)) j.BackColor = System.Drawing.Color.Black;   // espaco vazio
+
+        }
+
+        private void OpeningMenu(object sender, EventArgs e) {
+            throw new NotImplementedException();
+        }
+
+        private ContextMenuStrip contextMenuStrip1;
+        private ToolStripMenuItem addCamToolStripMenuItem;
+        private ToolStripMenuItem remCamToolStripMenuItem;
+        private ToolStripMenuItem editCamToolStripMenuItem;
+        private ToolStripSeparator toolStripSeparator1;
+        private ToolStripMenuItem muteToolStripMenuItem;
+        private ToolStripMenuItem restartToolStripMenuItem;
+        private ToolStripSeparator toolStripSeparator3;
+        private ToolStripSeparator toolStripSeparator4;
+        private List<ToolStripMenuItem> camToolStripMenuItem =  new List<ToolStripMenuItem>();
+        private ToolStripMenuItem toolStripMenuItem1;
+        private ToolStripMenuItem toolStripMenuItem2;
+    }
+}
+

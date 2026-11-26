@@ -26,12 +26,15 @@ namespace IPCams {
         public double s = 1;
         public bool On = true;
         public long Time = 0;
+        public bool Detached = false;                          // em janela propria (fora da grelha)
+        public System.Windows.Forms.Form DetachedForm = null;  // essa janela
 
         public LibVLC _libvlc;          // aponta para a instancia partilhada
         public MediaPlayer _mediaPlayer;
 
         // ---- configuracao global ----
-        public static int NetworkCachingMs = 300;   // buffer de rede (ms). Subir p/ 1000 em links fracos/VPN
+        public static int NetworkCachingMs = 1000;  // buffer de rede (ms). 1000 = default do VLC; baixar so em LAN estavel
+        public static bool HardwareDecoding = true; // desligar se houver tremura/verde com muitas camaras (GPU)
         public static bool RtspOverTcp = true;      // TCP evita imagem cinzenta/perdas via VPN/NAT
         public static int WatchdogSeconds = 10;     // de quanto em quanto tempo verifica se congelou
         private const int MinReconnectMs = 2000;
@@ -62,6 +65,7 @@ namespace IPCams {
         private System.Windows.Forms.Timer _watchdog;
         private int _reconnectDelayMs = MinReconnectMs;
         private long _lastTime = -1;
+        private int _frozenTicks = 0;
         private volatile bool _disposing;
         private string _status = "";   // texto desenhado no painel enquanto nao ha video
         // serializa todas as chamadas nativas ao VLC deste painel (Stop/Play/Dispose)
@@ -77,7 +81,7 @@ namespace IPCams {
 
             _libvlc = SharedLibVLC;
             _mediaPlayer = new MediaPlayer(_libvlc);
-            _mediaPlayer.EnableHardwareDecoding = true;
+            _mediaPlayer.EnableHardwareDecoding = HardwareDecoding;
             _mediaPlayer.AspectRatio = "16:9";
             _mediaPlayer.EnableMouseInput = false;   // deixa os cliques chegarem ao WinForms
             _mediaPlayer.EnableKeyInput = false;
@@ -152,6 +156,7 @@ namespace IPCams {
             var old = _media;
             _media = media;
             _lastTime = -1;
+            _frozenTicks = 0;
 
             // Stop/Play podem bloquear -> fora da thread de UI
             ThreadPool.QueueUserWorkItem(_ => {
@@ -215,8 +220,24 @@ namespace IPCams {
 
             switch (mp.State) {
                 case VLCState.Playing:
-                    long t = mp.Time;
-                    if (_lastTime >= 0 && t == _lastTime) ScheduleReconnect("Imagem parada");
+                    // conta imagens mostradas (o relogio mp.Time nao avanca em algumas camaras -> falsos alarmes)
+                    long frames = -1;
+                    if (Monitor.TryEnter(_vlcLock)) {      // nao bloquear a UI se houver Stop/Play a decorrer
+                        try {
+                            var m = _media;
+                            if (m != null && m.NativeReference != IntPtr.Zero) frames = m.Statistics.DisplayedPictures;
+                        }
+                        catch { }
+                        finally { Monitor.Exit(_vlcLock); }
+                    }
+                    else return;
+                    long t = frames > 0 ? frames : mp.Time;
+                    if (_lastTime >= 0 && t == _lastTime) {
+                        _frozenTicks++;
+                        Debug.WriteLine("Parado? " + SafeUrl() + " (" + _frozenTicks + ")");
+                        if (_frozenTicks >= 2) ScheduleReconnect("Imagem parada");   // ~2 x WatchdogSeconds sem imagens novas
+                    }
+                    else _frozenTicks = 0;
                     _lastTime = t;
                     break;
                 case VLCState.Error:

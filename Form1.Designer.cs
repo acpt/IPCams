@@ -194,7 +194,7 @@ namespace IPCams {
                 ///cam visiveis
                 int CamCount = 0; bool first = false; List<int> rem = new List<int>(); int firstI = 0;
                 for (int i = cam.Count - 1; i >= 0; i--) { //procura 1 cam On nao "" e conta para baixo
-                    if (cam[i].On) {
+                    if (cam[i].On && !cam[i].Detached) {
                         if (cam[i].Text != "" && !first) { first = true; firstI = i; }
                         if (first) {
                             CamCount++;
@@ -234,7 +234,8 @@ namespace IPCams {
                     c = (int)((double)CamCount / r + .999);
                 }
 
-                if ((current_r != r || current_c != c) || force || nodispose) {
+                // se tirou paineis vazios da lista, a grelha no ecra tem de ser refeita (senao fica desfasada)
+                if ((current_r != r || current_c != c) || force || nodispose || rem.Count > 0) {
                     tableLayoutPanel1.SuspendLayout();
                     tableLayoutPanel1.Controls.Clear();
                     tableLayoutPanel1.ColumnStyles.Clear();
@@ -296,7 +297,7 @@ namespace IPCams {
 
                     int wc = 0; int wr = 0;int i_On = 0; int wi = 0;
                     for (int i = 0; i < cam.Count; i++) {
-                        if (cam[i].On) {
+                        if (cam[i].On && !cam[i].Detached) {   // soltas ficam na sua janela
                             if (force) {
                                 cam[i].Shutdown();
                             }
@@ -336,6 +337,7 @@ namespace IPCams {
             tableLayoutPanel1.PerformLayout();
         }
     
+
 
         public void LoadCams() {
             Core.Initialize();
